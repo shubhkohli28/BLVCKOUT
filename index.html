@@ -172,6 +172,40 @@
           </div>
         </article>
 
+        <article class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-12">
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Trace View</p>
+              <h2 class="mt-2 text-xl font-semibold text-white">Request Journey</h2>
+              <p class="mt-2 max-w-2xl text-sm text-slate-400">Inspect the propagated trace path across services using an existing <code class="rounded bg-white/5 px-1.5 py-0.5 text-slate-200">trace_id</code>.</p>
+            </div>
+            <div class="flex w-full max-w-2xl flex-col gap-3 sm:flex-row">
+              <input
+                id="trace-input"
+                type="text"
+                placeholder="Enter trace_id"
+                class="w-full rounded-2xl border border-white/10 bg-panelSoft px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-amber-400/40 focus:ring-2 focus:ring-amber-400/10"
+              />
+              <button
+                id="trace-load"
+                class="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-200 transition duration-200 hover:border-amber-300/50 hover:bg-amber-500/20"
+              >
+                Load Trace
+              </button>
+            </div>
+          </div>
+
+          <div id="trace-status" class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+            Enter a trace ID to visualize the service chain.
+          </div>
+
+          <div id="trace-chain" class="mt-6 flex flex-wrap items-center gap-3">
+            <div class="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+              Trace nodes will appear here.
+            </div>
+          </div>
+        </article>
+
         <article class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
           <div class="flex items-start justify-between gap-4">
             <div>
@@ -267,18 +301,21 @@
 
     <script>
       const API_BASE = "http://localhost:8005";
+      const TRACE_API_BASE = "http://localhost:8000";
       const INJECT_URL = "http://localhost:8004/inject";
       const state = {
         rca: null,
         timeline: null,
         incidents: null,
         latency: null,
+        trace: null,
         lastTimelineSignature: "",
         errors: {
           rca: false,
           timeline: false,
           incidents: false,
           latency: false,
+          trace: false,
         },
       };
 
@@ -319,6 +356,12 @@
       }
 
       function getStatusTheme(status) {
+        if (status === "SUPPRESSED") {
+          return {
+            chip: "border-slate-400/30 bg-slate-400/10 text-slate-300",
+            dot: "bg-slate-300 shadow-[0_0_18px_rgba(203,213,225,0.45)]",
+          };
+        }
         if (status === "CONFIDENT" || status === "HEALTHY") {
           return {
             chip: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
@@ -389,6 +432,8 @@
             ? "Failed to load data"
             : isHealthy
             ? "No confident root cause detected in the active window."
+            : rca.status === "SUPPRESSED"
+              ? rca.reason || "Low confidence"
             : rootCause.length
               ? `${serviceLabel(rootCause[0])} is currently the leading root cause.`
               : "An RCA signal exists, but confidence is still building."
@@ -438,7 +483,9 @@
         const confidenceBadge = document.getElementById("rca-confidence-badge");
         const confidenceBar = document.getElementById("rca-confidence-bar");
         const confidence = Number(rca.confidence || 0);
-        const confidenceTheme = confidence >= 0.75 ? "CONFIDENT" : confidence >= 0.4 ? "UNCERTAIN" : "FAILED";
+        const confidenceTheme = rca.status === "SUPPRESSED"
+          ? "SUPPRESSED"
+          : confidence >= 0.75 ? "CONFIDENT" : confidence >= 0.4 ? "UNCERTAIN" : "FAILED";
         const rootBox = document.getElementById("rca-root-box");
         const hasRootCause = Boolean(rca.primary_root_cause && rca.primary_root_cause.length);
 
@@ -447,6 +494,8 @@
           "rca-confidence-explanation",
           hasDataError("rca")
             ? "Failed to load data"
+            : rca.status === "SUPPRESSED"
+              ? `${rca.reason || "Low confidence"}${rca.confidence ? ` (${formatPercent(rca.confidence)} below 60%)` : ""}`
             : rca.confidence_explanation || "Waiting for events..."
         );
 
@@ -459,16 +508,18 @@
           const width = `${Math.max(0, Math.min(100, Math.round(confidence * 100)))}%`;
           confidenceBar.style.width = width;
           confidenceBar.className = `h-full rounded-full transition-all duration-300 ${
-            confidence >= 0.75 ? "bg-emerald-400" : confidence >= 0.4 ? "bg-yellow-400" : "bg-red-400"
+            rca.status === "SUPPRESSED" ? "bg-slate-400" : confidence >= 0.75 ? "bg-emerald-400" : confidence >= 0.4 ? "bg-yellow-400" : "bg-red-400"
           }`;
         }
         if (rootBox) {
           rootBox.className = `mt-6 rounded-2xl border p-5 text-left ${
-            hasRootCause
+            hasRootCause && rca.status !== "SUPPRESSED"
               ? "animate-pulse "
               : ""
           }${
-            hasRootCause
+            rca.status === "SUPPRESSED"
+              ? "border-slate-400/20 bg-slate-400/10 shadow-glow"
+              : hasRootCause
               ? "border-red-400/30 bg-red-500/10 shadow-redglow"
               : hasDataError("rca")
                 ? "border-red-400/20 bg-white/[0.04] shadow-glow"
@@ -478,7 +529,7 @@
         const rootTitle = document.getElementById("rca-root-cause");
         if (rootTitle) {
           rootTitle.className = `mt-2 text-3xl font-semibold ${
-            hasRootCause ? "text-red-200" : hasDataError("rca") ? "text-red-400" : "text-slate-200"
+            rca.status === "SUPPRESSED" ? "text-slate-200" : hasRootCause ? "text-red-200" : hasDataError("rca") ? "text-red-400" : "text-slate-200"
           }`;
         }
 
@@ -638,12 +689,61 @@
         }
       }
 
+      function renderTrace() {
+        const payload = state.trace || {};
+        const path = Array.isArray(payload.path) ? payload.path : [];
+        const timestamps = Array.isArray(payload.timestamps) ? payload.timestamps : [];
+        const status = document.getElementById("trace-status");
+        const container = document.getElementById("trace-chain");
+
+        if (!status || !container) {
+          return;
+        }
+
+        if (hasDataError("trace")) {
+          status.className = "mt-4 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-300";
+          status.textContent = "Failed to load trace view.";
+          container.innerHTML =
+            '<div class="rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-300">Trace visualization unavailable.</div>';
+          return;
+        }
+
+        if (!payload.trace_id || !path.length) {
+          status.className = "mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400";
+          status.textContent = "Enter a trace ID to visualize the service chain.";
+          container.innerHTML =
+            '<div class="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">Trace nodes will appear here.</div>';
+          return;
+        }
+
+        status.className = "mt-4 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-sm text-emerald-200";
+        status.textContent = `Trace ${payload.trace_id} crossed ${path.length} service${path.length === 1 ? "" : "s"}.`;
+
+        container.innerHTML = path
+          .map((service, index) => {
+            const timestamp = timestamps[index] || "--";
+            const node = `
+              <div class="min-w-[12rem] rounded-2xl border border-white/10 bg-panelSoft px-4 py-4 text-center shadow-glow">
+                <p class="text-xs uppercase tracking-[0.24em] text-slate-500">Hop ${index + 1}</p>
+                <h3 class="mt-2 text-base font-semibold text-white">${escapeHtml(serviceLabel(service))}</h3>
+                <p class="mt-2 text-xs text-slate-400">${escapeHtml(timestamp)}</p>
+              </div>
+            `;
+            if (index === path.length - 1) {
+              return node;
+            }
+            return `${node}<div class="text-2xl text-amber-300">→</div>`;
+          })
+          .join("");
+      }
+
       function renderAll() {
         renderSummary();
         renderRCA();
         renderTimeline();
         renderIncidents();
         renderLatency();
+        renderTrace();
         updateHeaderStaleNote();
         setText("last-refresh", new Date().toLocaleTimeString());
       }
@@ -690,6 +790,22 @@
         } catch (error) {
           state.errors.latency = true;
         }
+      }
+
+      async function fetchTrace(traceId) {
+        if (!traceId) {
+          state.trace = null;
+          state.errors.trace = false;
+          renderTrace();
+          return;
+        }
+        try {
+          state.trace = await fetchJSON(`${TRACE_API_BASE}/trace/view?trace_id=${encodeURIComponent(traceId)}`);
+          state.errors.trace = false;
+        } catch (error) {
+          state.errors.trace = true;
+        }
+        renderTrace();
       }
 
       async function refreshData() {
@@ -789,6 +905,18 @@
           "Inject Cache Failure"
         )
       );
+
+      document.getElementById("trace-load").addEventListener("click", () => {
+        const input = document.getElementById("trace-input");
+        fetchTrace(input?.value?.trim() || "");
+      });
+
+      document.getElementById("trace-input").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          const input = document.getElementById("trace-input");
+          fetchTrace(input?.value?.trim() || "");
+        }
+      });
 
       refreshData();
       setInterval(refreshData, 2000);

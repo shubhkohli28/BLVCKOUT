@@ -10,13 +10,22 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 from pydantic import Field
 
+from services.common.app.config import get_env
 from services.common.app.logging_utils import utc_timestamp_ms
 from services.common.app.plain_logging import get_plain_logger
 from services.common.app.streaming import get_stream_publisher
 
 SERVICE_NAME = "synthetic-generator-service"
 TARGET_EVENTS_PER_SECOND = 80
-SERVICES = ["api-service", "cache-service", "database-service"]
+SYNTHETIC_GENERATOR_ENABLED = get_env("SYNTHETIC_GENERATOR_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+SERVICES = [
+    "api-service",
+    "auth-service",
+    "cache-service",
+    "database-service",
+    "payment-service",
+    "notification-service",
+]
 EVENT_TYPES = ["REQUEST_RECEIVED", "CACHE_HIT", "CACHE_MISS", "DB_QUERY", "RESPONSE_SENT"]
 FAILURE_TYPES = {"latency", "error", "down"}
 
@@ -31,13 +40,16 @@ class SyntheticEventGenerator:
     def __init__(self) -> None:
         self.logger = get_plain_logger(SERVICE_NAME)
         self.publisher = get_stream_publisher(self.logger)
-        self._running = True
+        self._enabled = SYNTHETIC_GENERATOR_ENABLED
+        self._running = self._enabled
         self._last_event_at: str | None = None
         self._events_sent = 0
         self._lock = threading.Lock()
         self._failure_state: dict[str, dict[str, Any]] = {}
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+        self._thread: threading.Thread | None = None
+        if self._enabled:
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
 
     def _run(self) -> None:
         interval = 1.0 / TARGET_EVENTS_PER_SECOND
@@ -127,6 +139,8 @@ class SyntheticEventGenerator:
             return dict(state)
 
     def inject_failure(self, service: str, failure_type: str, duration: int) -> dict[str, Any]:
+        if not self._enabled:
+            raise ValueError("Synthetic generator is disabled. Enable SYNTHETIC_GENERATOR_ENABLED=true for demo fallback.")
         if service not in SERVICES:
             raise ValueError(f"Unsupported service '{service}'. Supported services: {', '.join(SERVICES)}")
         if failure_type not in FAILURE_TYPES:
@@ -163,7 +177,8 @@ class SyntheticEventGenerator:
     def health(self) -> dict[str, Any]:
         return {
             "service": SERVICE_NAME,
-            "active": self._thread.is_alive(),
+            "enabled": self._enabled,
+            "active": self._thread.is_alive() if self._thread else False,
             "events_sent": self._events_sent,
             "last_event_at": self._last_event_at,
             "target_events_per_second": TARGET_EVENTS_PER_SECOND,

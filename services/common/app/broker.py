@@ -42,6 +42,11 @@ class InMemoryStreamBackend:
     def ping(self) -> bool:
         return True
 
+    def recent_entries(self, topic: str, count: int = 100) -> list[tuple[str, dict[str, str]]]:
+        with self._lock:
+            entries = list(self._topics[topic])[-count:]
+        return entries
+
     @property
     def backend_name(self) -> str:
         return "memory"
@@ -61,6 +66,10 @@ class RedisStreamBackend:
     def ping(self) -> bool:
         return bool(self._client.ping())
 
+    def recent_entries(self, topic: str, count: int = 100) -> list[tuple[str, dict[str, str]]]:
+        entries = self._client.xrevrange(topic, count=count)
+        return list(reversed(entries))
+
     @property
     def backend_name(self) -> str:
         return "redis"
@@ -79,12 +88,14 @@ def get_stream_backend() -> RedisStreamBackend | InMemoryStreamBackend:
         force_memory = get_env("FORCE_INMEMORY_STREAM", "0") == "1"
         if not force_memory:
             stream_url = get_env("STREAM_URL", "redis://localhost:6379/0")
-            try:
-                _backend = RedisStreamBackend(stream_url)
-                return _backend
-            except Exception:
-                pass
+            for attempt in range(10):
+                try:
+                    _backend = RedisStreamBackend(stream_url)
+                    return _backend
+                except Exception:
+                    if attempt == 9:
+                        break
+                    time.sleep(0.5)
 
         _backend = InMemoryStreamBackend()
         return _backend
-

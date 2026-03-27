@@ -75,7 +75,6 @@ def log_event(
         "service": service,
         "trace_id": trace_id,
         "event_type": event_type.value,
-        "message": message,
         "path": path,
         "method": method,
         "status_code": status_code,

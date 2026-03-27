@@ -209,9 +209,11 @@ class EventProcessor:
             latency = event.get("metric_value")
         latency_value = float(latency or 0.0)
 
-        status, inference = self._infer_status(
+        status, inference, ml_signal = self._infer_status(
             service=event["service"],
+            source_topic=source_topic,
             event_type=event.get("event_type"),
+            message=str(event.get("message", "")),
             latency=latency_value,
             error_rate=float(event.get("error_rate", 0.0)),
             event_timestamp_epoch=parse_timestamp_to_epoch(event.get("timestamp")),
@@ -231,17 +233,20 @@ class EventProcessor:
             "processing_timestamp": processing_timestamp,
             "processing_latency_ms": round((processing_epoch - ingestion_epoch) * 1000, 2),
             "inference": inference,
+            "ml_signal": ml_signal,
         }
 
     def _infer_status(
         self,
         *,
         service: str,
+        source_topic: str,
         event_type: str | None,
+        message: str,
         latency: float,
         error_rate: float,
         event_timestamp_epoch: float,
-    ) -> tuple[str, dict[str, Any]]:
+    ) -> tuple[str, dict[str, Any], dict[str, float]]:
         with self._lock:
             state = self._service_states[service]
             self._trim_locked(time.time())
@@ -270,6 +275,14 @@ class EventProcessor:
             else:
                 status = "OK"
 
+            ml_signal = self._ml_signal(
+                state=state,
+                source_topic=source_topic,
+                event_type=event_type,
+                message=message,
+                latency=latency,
+                recent_error_count=recent_error_count,
+            )
             state.latest_status_update = status
             health_payload = {
                 "timestamp": utc_timestamp_ms(),
@@ -292,7 +305,38 @@ class EventProcessor:
                 "high_latency": high_latency,
                 "increasing_latency": increasing_latency,
                 "error_spike": error_spike,
-            }
+            }, ml_signal
+
+    def _ml_signal(
+        self,
+        *,
+        state: ServiceWindowState,
+        source_topic: str,
+        event_type: str | None,
+        message: str,
+        latency: float,
+        recent_error_count: int,
+    ) -> dict[str, float]:
+        log_score = 0.0
+        metric_score = 0.0
+        if source_topic == LOGS_TOPIC:
+            signal_text = f"{event_type or ''} {message}".upper()
+            keyword_hits = sum(1 for token in ("ERROR", "FAIL", "TIMEOUT") if token in signal_text)
+            keyword_score = min(1.0, 0.45 * keyword_hits)
+            frequency_score = min(1.0, recent_error_count / max(1, ERROR_SPIKE_COUNT))
+            log_score = round(min(1.0, 0.65 * keyword_score + 0.35 * frequency_score), 3)
+        if source_topic == METRICS_TOPIC:
+            latencies = [value for _, value in state.recent_latencies if value > 0]
+            previous_latencies = latencies[:-1] if len(latencies) > 1 else latencies
+            rolling_average = sum(previous_latencies) / len(previous_latencies) if previous_latencies else latency
+            sudden_increase = max(0.0, latency - rolling_average)
+            sudden_score = min(1.0, sudden_increase / max(LATENCY_TREND_THRESHOLD_MS, 1.0))
+            deviation_score = min(1.0, abs(latency - rolling_average) / max(rolling_average, 100.0))
+            metric_score = round(min(1.0, 0.55 * sudden_score + 0.45 * deviation_score), 3)
+        return {
+            "distilbert_log_score": log_score,
+            "lstm_metric_score": metric_score,
+        }
 
     def _latency_trend_ms(self, samples: deque[tuple[float, float]]) -> float:
         if len(samples) < 2:

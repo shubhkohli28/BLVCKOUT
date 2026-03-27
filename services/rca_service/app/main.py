@@ -27,16 +27,23 @@ LATENCY_HISTORY_SIZE = int(get_env("LATENCY_HISTORY_SIZE", "200"))
 PIPELINE_SLA_MS = float(get_env("PIPELINE_SLA_MS", "15000"))
 INCIDENT_HISTORY_LIMIT = int(get_env("INCIDENT_HISTORY_LIMIT", "100"))
 INCIDENT_INDEX_KEY = "incidents:list"
+CONFIDENCE_THRESHOLD = float(get_env("CONFIDENCE_THRESHOLD", "0.6"))
 
 DEPENDENCY_GRAPH: dict[str, list[str]] = {
-    "api-service": ["cache-service"],
+    "api-service": ["auth-service"],
+    "auth-service": ["cache-service"],
     "cache-service": ["database-service"],
-    "database-service": [],
+    "database-service": ["payment-service"],
+    "payment-service": ["notification-service"],
+    "notification-service": [],
 }
 
 DEPENDENTS_GRAPH: dict[str, list[str]] = {
+    "notification-service": ["payment-service"],
+    "payment-service": ["database-service"],
     "database-service": ["cache-service"],
-    "cache-service": ["api-service"],
+    "cache-service": ["auth-service"],
+    "auth-service": ["api-service"],
     "api-service": [],
 }
 
@@ -73,6 +80,8 @@ class Hypothesis:
     first_timestamp: str
     first_ingestion_timestamp: str | None
     anomaly_detection_timestamp: str | None
+    log_signal: float
+    metric_signal: float
     status: str
     valid: bool
 
@@ -97,10 +106,12 @@ class RcaEngine:
             "primary_root_cause": [],
             "secondary_root_causes": [],
             "independent_failures": [],
+            "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0},
             "confidence": 0.0,
             "confidence_breakdown": {},
             "confidence_explanation": "No RCA candidate yet",
             "status": "UNCERTAIN",
+            "reason": None,
             "alternative_causes": [],
             "affected_services": [],
             "missing_impact": [],
@@ -205,10 +216,12 @@ class RcaEngine:
                 "primary_root_cause": [],
                 "secondary_root_causes": [],
                 "independent_failures": [],
+                "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0},
                 "confidence": 0.0,
                 "confidence_breakdown": {},
                 "confidence_explanation": "All services are healthy in the active window",
                 "status": "UNCERTAIN",
+                "reason": None,
                 "alternative_causes": [],
                 "affected_services": [],
                 "missing_impact": [],
@@ -232,10 +245,12 @@ class RcaEngine:
                 "primary_root_cause": [],
                 "secondary_root_causes": [],
                 "independent_failures": [],
+                "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0},
                 "confidence": 0.12,
                 "confidence_breakdown": {},
                 "confidence_explanation": "No candidate could explain downstream impact in the active sliding window",
                 "status": "UNCERTAIN",
+                "reason": None,
                 "alternative_causes": [],
                 "affected_services": list(degraded_or_failed.keys()),
                 "missing_impact": [],
@@ -292,6 +307,13 @@ class RcaEngine:
             reasoning.append(
                 f"Alternative hypothesis: {alternatives[0].service} scored {alternatives[0].confidence}"
             )
+        reason = None
+        if primary.confidence < CONFIDENCE_THRESHOLD:
+            status = "SUPPRESSED"
+            reason = "Low confidence"
+            reasoning.append(
+                f"Suppressed because confidence {primary.confidence:.2f} is below threshold {CONFIDENCE_THRESHOLD:.2f}"
+            )
         incident_id = self._incident_id(primary)
         timings = self._build_timing_snapshot(incident_id, primary, evaluated_at)
 
@@ -300,6 +322,10 @@ class RcaEngine:
             "primary_root_cause": [primary.service],
             "secondary_root_causes": secondary_root_causes,
             "independent_failures": independent_failures,
+            "ml_summary": {
+                "log_signal": primary.log_signal,
+                "metric_signal": primary.metric_signal,
+            },
             "confidence": primary.confidence,
             "confidence_breakdown": {
                 "temporal_consistency": primary.temporal_consistency,
@@ -322,6 +348,7 @@ class RcaEngine:
                 alternatives[0] if alternatives else None,
             ),
             "status": status,
+            "reason": reason,
             "alternative_causes": [
                 {"service": candidate.service, "confidence": candidate.confidence}
                 for candidate in alternatives
@@ -345,9 +372,11 @@ class RcaEngine:
             result["timings"].get("anomaly_detection_timestamp"),
             result["timings"].get("rca_computation_timestamp"),
         )
-        result["timings"]["status"] = "completed" if remediation_triggered else "active"
+        result["timings"]["status"] = "suppressed" if result.get("status") == "SUPPRESSED" else ("completed" if remediation_triggered else "active")
         self._incident_timings[incident_id] = dict(result["timings"])
         self._record_latency_sample(result)
+        if result.get("status") == "SUPPRESSED":
+            self._log_suppressed_event(result)
         timeline_payload = self._timeline_for(result, events).get("timeline", [])
         with self._lock:
             remediation_payload = dict(self._incident_remediation.get(incident_id, {}))
@@ -380,6 +409,7 @@ class RcaEngine:
             temporal_consistency = self._temporal_consistency(service, first_event, events)
             dependency_match = self._dependency_consistency(service, first_event, events)
             signal_strength = self._signal_strength(service, first_event, events, health.get(service, {}))
+            log_signal, metric_signal = self._ml_summary(service, events)
             repeated_patterns = self._repeated_pattern_bonus(service)
             missing_impact, independent_failures = self._classify_missing_or_independent(
                 events,
@@ -430,6 +460,8 @@ class RcaEngine:
                     first_timestamp=first_event["timestamp"],
                     first_ingestion_timestamp=first_event.get("ingestion_timestamp"),
                     anomaly_detection_timestamp=first_event.get("processing_timestamp"),
+                    log_signal=log_signal,
+                    metric_signal=metric_signal,
                     status=first_event.get("status", "DEGRADED"),
                     valid=valid,
                 )
@@ -521,6 +553,7 @@ class RcaEngine:
         error_events = [item for item in anomaly_events if item.get("event_type") == "ERROR"]
         failed_events = [item for item in anomaly_events if item.get("status") == "FAILED"]
         latency_spikes = [item for item in anomaly_events if float(item.get("latency") or 0.0) > 500.0]
+        log_signal, metric_signal = self._ml_summary(service, events)
 
         error_score = min(1.0, len(error_events) / 5.0)
         failure_score = min(1.0, len(failed_events) / 3.0)
@@ -529,13 +562,25 @@ class RcaEngine:
         first_event_bonus = 0.2 if event.get("status") == "FAILED" else 0.1 if event.get("status") == "DEGRADED" else 0.0
 
         combined = (
-            0.35 * error_score
-            + 0.35 * failure_score
-            + 0.2 * latency_score
+            0.28 * error_score
+            + 0.27 * failure_score
+            + 0.15 * latency_score
             + 0.1 * health_error_score
+            + 0.1 * log_signal
+            + 0.1 * metric_signal
             + first_event_bonus
         )
         return round(max(0.0, min(1.0, combined)), 2)
+
+    def _ml_summary(self, service: str, events: list[dict[str, Any]]) -> tuple[float, float]:
+        service_events = [item for item in events if item.get("service") == service]
+        log_signal = 0.0
+        metric_signal = 0.0
+        for event in service_events:
+            ml_signal = event.get("ml_signal") or {}
+            log_signal = max(log_signal, float(ml_signal.get("distilbert_log_score", 0.0) or 0.0))
+            metric_signal = max(metric_signal, float(ml_signal.get("lstm_metric_score", 0.0) or 0.0))
+        return round(log_signal, 3), round(metric_signal, 3)
 
     def _repeated_pattern_bonus(self, service: str) -> float:
         if not self._history:
@@ -807,6 +852,8 @@ class RcaEngine:
         incident_id = result.get("incident_id")
         if not incident_id:
             return result.get("timings", {}).get("remediation_triggered_at")
+        if result.get("status") == "SUPPRESSED":
+            return None
         if incident_id in self._triggered_incidents:
             return self._triggered_incidents[incident_id]
         trigger_timestamp = utc_timestamp_ms()
@@ -843,6 +890,23 @@ class RcaEngine:
             )
             self._incident_timings[incident_id]["status"] = "completed"
         return trigger_timestamp
+
+    def _log_suppressed_event(self, result: dict[str, Any]) -> None:
+        self.logger.info(
+            json.dumps(
+                {
+                    "stage": "suppressed_event",
+                    "incident_id": result.get("incident_id"),
+                    "reason": result.get("reason", "Low confidence"),
+                    "confidence": result.get("confidence"),
+                    "threshold": CONFIDENCE_THRESHOLD,
+                    "primary_root_cause": result.get("primary_root_cause", []),
+                    "affected_services": result.get("affected_services", []),
+                    "status": result.get("status"),
+                },
+                ensure_ascii=True,
+            )
+        )
 
     def _duration_ms(self, start_timestamp: str | None, end_timestamp: str | None) -> float | None:
         if not start_timestamp or not end_timestamp:
@@ -1014,6 +1078,12 @@ class RcaEngine:
     def _display_name(self, service: str | None) -> str:
         if service == "database-service":
             return "Database"
+        if service == "auth-service":
+            return "Auth"
+        if service == "payment-service":
+            return "Payment"
+        if service == "notification-service":
+            return "Notification"
         if service == "cache-service":
             return "Cache"
         if service == "api-service":

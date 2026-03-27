@@ -15,6 +15,7 @@ services:
     environment:
       SERVICE_NAME: database-service
       SERVICE_PORT: 8002
+      PAYMENT_SERVICE_URL: http://payment-service:8008
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
@@ -22,6 +23,7 @@ services:
       - "8002:8002"
     depends_on:
       - redis
+      - payment-service
 
   cache-service:
     build:
@@ -41,6 +43,24 @@ services:
       - redis
       - database-service
 
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth_service/Dockerfile
+    container_name: auth-service
+    environment:
+      SERVICE_NAME: auth-service
+      SERVICE_PORT: 8007
+      CACHE_SERVICE_URL: http://cache-service:8001
+      STREAM_URL: redis://redis:6379/0
+      LOGS_TOPIC: logs_topic
+      METRICS_TOPIC: metrics_topic
+    ports:
+      - "8007:8007"
+    depends_on:
+      - redis
+      - cache-service
+
   api-service:
     build:
       context: .
@@ -49,8 +69,14 @@ services:
     environment:
       SERVICE_NAME: api-service
       SERVICE_PORT: 8000
+      API_SERVICE_URL: http://api-service:8000
+      AUTH_SERVICE_URL: http://auth-service:8007
       CACHE_SERVICE_URL: http://cache-service:8001
       DATABASE_SERVICE_URL: http://database-service:8002
+      PAYMENT_SERVICE_URL: http://payment-service:8008
+      NOTIFICATION_SERVICE_URL: http://notification-service:8009
+      EVENT_PROCESSOR_SERVICE_URL: http://event-processor-service:8003
+      RCA_SERVICE_URL: http://rca-service:8005
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
@@ -58,7 +84,7 @@ services:
       - "8000:8000"
     depends_on:
       - redis
-      - cache-service
+      - auth-service
 
   event-processor-service:
     build:
@@ -92,10 +118,45 @@ services:
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
+      SYNTHETIC_GENERATOR_ENABLED: ${SYNTHETIC_GENERATOR_ENABLED:-true}
     ports:
       - "8004:8004"
     depends_on:
       - redis
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification_service/Dockerfile
+    container_name: notification-service
+    environment:
+      SERVICE_NAME: notification-service
+      SERVICE_PORT: 8009
+      STREAM_URL: redis://redis:6379/0
+      LOGS_TOPIC: logs_topic
+      METRICS_TOPIC: metrics_topic
+    ports:
+      - "8009:8009"
+    depends_on:
+      - redis
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment_service/Dockerfile
+    container_name: payment-service
+    environment:
+      SERVICE_NAME: payment-service
+      SERVICE_PORT: 8008
+      NOTIFICATION_SERVICE_URL: http://notification-service:8009
+      STREAM_URL: redis://redis:6379/0
+      LOGS_TOPIC: logs_topic
+      METRICS_TOPIC: metrics_topic
+    ports:
+      - "8008:8008"
+    depends_on:
+      - redis
+      - notification-service
 
   rca-service:
     build:
