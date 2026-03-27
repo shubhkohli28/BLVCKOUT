@@ -101,7 +101,7 @@ services:
       HEALTH_TOPIC: service_health_topic
       LATENCY_THRESHOLD_MS: 500
       ERROR_SPIKE_COUNT: 3
-      WINDOW_SECONDS: 10
+      WINDOW_SECONDS: 5
       PROCESS_BATCH_SIZE: 64
       ORDERING_BUFFER_SECONDS: 0.35
     ports:
@@ -168,7 +168,7 @@ services:
       STREAM_URL: redis://redis:6379/0
       NORMALIZED_TOPIC: normalized_events_topic
       HEALTH_TOPIC: service_health_topic
-      WINDOW_SECONDS: 10
+      WINDOW_SECONDS: 5
       PROPAGATION_DELAY_SECONDS: 2
     ports:
       - "8005:8005"

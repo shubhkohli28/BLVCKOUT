@@ -53,7 +53,7 @@ class SyntheticEventGenerator:
         if self._enabled:
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
-        
+
         if AUTO_CHAOS_ENABLED:
             self._chaos_thread = threading.Thread(target=self._run_chaos, daemon=True)
             self._chaos_thread.start()
@@ -65,13 +65,12 @@ class SyntheticEventGenerator:
             time.sleep(interval)
 
     def _run_chaos(self) -> None:
-        """Periodic auto-injection of failures to keep the demo alive."""
         self.logger.info(f"Starting Auto-Chaos thread with interval {AUTO_CHAOS_INTERVAL}s")
         while self._running:
             time.sleep(AUTO_CHAOS_INTERVAL)
             service = random.choice(SERVICES)
             ftype = random.choice(list(FAILURE_TYPES))
-            duration = 30 # Standard duration for auto-chaos
+            duration = 30
             self.logger.info(f"[Auto-Chaos] Injecting {ftype} failure into {service}")
             self.inject_failure(service, ftype, duration)
 
@@ -163,7 +162,7 @@ class SyntheticEventGenerator:
             raise ValueError(f"Unsupported service '{service}'")
         if failure_type not in FAILURE_TYPES:
             raise ValueError(f"Unsupported failure type '{failure_type}'")
-        
+
         end_time = time.time() + duration
         state = {
             "type": failure_type,
