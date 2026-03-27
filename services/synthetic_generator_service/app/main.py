@@ -18,6 +18,8 @@ from services.common.app.streaming import get_stream_publisher
 SERVICE_NAME = "synthetic-generator-service"
 TARGET_EVENTS_PER_SECOND = 80
 SYNTHETIC_GENERATOR_ENABLED = get_env("SYNTHETIC_GENERATOR_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+AUTO_CHAOS_ENABLED = get_env("AUTO_CHAOS_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+AUTO_CHAOS_INTERVAL = float(get_env("AUTO_CHAOS_INTERVAL", "20"))
 SERVICES = [
     "api-service",
     "auth-service",
@@ -50,12 +52,27 @@ class SyntheticEventGenerator:
         if self._enabled:
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
+        
+        if AUTO_CHAOS_ENABLED:
+            self._chaos_thread = threading.Thread(target=self._run_chaos, daemon=True)
+            self._chaos_thread.start()
 
     def _run(self) -> None:
         interval = 1.0 / TARGET_EVENTS_PER_SECOND
         while self._running:
             self._publish_cycle()
             time.sleep(interval)
+
+    def _run_chaos(self) -> None:
+        """Periodic auto-injection of failures to keep the demo alive."""
+        self.logger.info(f"Starting Auto-Chaos thread with interval {AUTO_CHAOS_INTERVAL}s")
+        while self._running:
+            time.sleep(AUTO_CHAOS_INTERVAL)
+            service = random.choice(SERVICES)
+            ftype = random.choice(list(FAILURE_TYPES))
+            duration = 30 # Standard duration for auto-chaos
+            self.logger.info(f"[Auto-Chaos] Injecting {ftype} failure into {service}")
+            self.inject_failure(service, ftype, duration)
 
     def _publish_cycle(self) -> None:
         event = self._build_event()
@@ -140,11 +157,12 @@ class SyntheticEventGenerator:
 
     def inject_failure(self, service: str, failure_type: str, duration: int) -> dict[str, Any]:
         if not self._enabled:
-            raise ValueError("Synthetic generator is disabled. Enable SYNTHETIC_GENERATOR_ENABLED=true for demo fallback.")
+            raise ValueError("Synthetic generator is disabled.")
         if service not in SERVICES:
-            raise ValueError(f"Unsupported service '{service}'. Supported services: {', '.join(SERVICES)}")
+            raise ValueError(f"Unsupported service '{service}'")
         if failure_type not in FAILURE_TYPES:
-            raise ValueError(f"Unsupported failure type '{failure_type}'. Supported types: latency, error, down")
+            raise ValueError(f"Unsupported failure type '{failure_type}'")
+        
         end_time = time.time() + duration
         state = {
             "type": failure_type,
@@ -157,8 +175,15 @@ class SyntheticEventGenerator:
             "service": service,
             "type": failure_type,
             "duration": duration,
-            "end_time_epoch_ms": int(end_time * 1000),
         }
+
+    def clear_failure(self, service: str) -> bool:
+        with self._lock:
+            if service in self._failure_state:
+                self.logger.info(f"Clearing failure for service: {service}")
+                self._failure_state.pop(service)
+                return True
+        return False
 
     def _build_metric(self, event: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -195,6 +220,15 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title=SERVICE_NAME, lifespan=lifespan)
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
@@ -212,3 +246,9 @@ async def inject_failure(request: InjectRequest) -> dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/clear/{service}")
+async def clear_failure(service: str) -> dict[str, Any]:
+    cleared = generator.clear_failure(service)
+    return {"status": "cleared" if cleared else "not_found", "service": service}
