@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi import HTTPException
 from fastapi import Query
 from fastapi import Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.responses import PlainTextResponse
 
@@ -33,6 +34,7 @@ CACHE_SERVICE_URL = get_env("CACHE_SERVICE_URL", "http://localhost:8001")
 DATABASE_SERVICE_URL = get_env("DATABASE_SERVICE_URL", "http://localhost:8002")
 EVENT_PROCESSOR_SERVICE_URL = get_env("EVENT_PROCESSOR_SERVICE_URL", "http://localhost:8003")
 RCA_SERVICE_URL = get_env("RCA_SERVICE_URL", "http://localhost:8005")
+SYNTHETIC_GENERATOR_SERVICE_URL = get_env("SYNTHETIC_GENERATOR_SERVICE_URL", "http://localhost:8004")
 PAYMENT_SERVICE_URL = get_env("PAYMENT_SERVICE_URL", "http://localhost:8008")
 NOTIFICATION_SERVICE_URL = get_env("NOTIFICATION_SERVICE_URL", "http://localhost:8009")
 LOGS_TOPIC = get_env("LOGS_TOPIC", "logs_topic")
@@ -49,12 +51,34 @@ EXPORT_SERVICE_URLS = {
 }
 
 app = FastAPI(title=SERVICE_NAME, lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 faults = FaultState()
 metrics = MetricsRegistry(SERVICE_NAME)
 logger = configure_logger(SERVICE_NAME)
 publisher = get_stream_publisher(logger)
 stream_backend = get_stream_backend()
 attach_common_routes(app, SERVICE_NAME, faults, metrics)
+
+
+async def _proxy_json(method: str, url: str, **kwargs) -> JSONResponse:
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.request(method, url, **kwargs)
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"Upstream unavailable: {url}") from exc
+
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=f"Invalid upstream response: {url}") from exc
+
+    return JSONResponse(status_code=response.status_code, content=payload)
 
 
 def _ingest_payload(payload: ExternalIngestPayload, *, topic: str) -> dict:
@@ -464,3 +488,29 @@ async def trace_view(
     events = await _trace_events(trace_id, seconds)
     payload = _trace_view_payload(trace_id, events)
     return JSONResponse(payload)
+
+
+@app.get("/rca/latest")
+async def proxy_latest_rca() -> JSONResponse:
+    return await _proxy_json("GET", f"{RCA_SERVICE_URL}/rca/latest")
+
+
+@app.get("/rca/timeline")
+async def proxy_rca_timeline() -> JSONResponse:
+    return await _proxy_json("GET", f"{RCA_SERVICE_URL}/rca/timeline")
+
+
+@app.get("/incidents")
+async def proxy_incidents() -> JSONResponse:
+    return await _proxy_json("GET", f"{RCA_SERVICE_URL}/incidents")
+
+
+@app.get("/debug/latency")
+async def proxy_debug_latency() -> JSONResponse:
+    return await _proxy_json("GET", f"{RCA_SERVICE_URL}/debug/latency")
+
+
+@app.post("/inject")
+async def proxy_inject(request: Request) -> JSONResponse:
+    payload = await request.json()
+    return await _proxy_json("POST", f"{SYNTHETIC_GENERATOR_SERVICE_URL}/inject", json=payload)

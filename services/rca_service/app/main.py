@@ -22,6 +22,7 @@ REMEDIATION_RESULTS_TOPIC = get_env("REMEDIATION_RESULTS_TOPIC", "remediation_re
 WINDOW_SECONDS = int(get_env("WINDOW_SECONDS", "10"))
 PROPAGATION_DELAY_SECONDS = float(get_env("PROPAGATION_DELAY_SECONDS", "2"))
 RCA_HISTORY_SIZE = int(get_env("RCA_HISTORY_SIZE", "20"))
+INCIDENT_HISTORY_SIZE = int(get_env("INCIDENT_HISTORY_SIZE", "10"))
 UNCERTAIN_MARGIN = float(get_env("RCA_UNCERTAIN_MARGIN", "0.12"))
 LATENCY_HISTORY_SIZE = int(get_env("LATENCY_HISTORY_SIZE", "200"))
 PIPELINE_SLA_MS = float(get_env("PIPELINE_SLA_MS", "15000"))
@@ -100,6 +101,7 @@ class RcaEngine:
         self._active_incident_ids: set[str] = set()
         self._incident_records: dict[str, dict[str, Any]] = {}
         self._incident_order: deque[str] = deque()
+        self._incident_history: deque[dict[str, Any]] = deque(maxlen=INCIDENT_HISTORY_SIZE)
         self._incident_remediation: dict[str, dict[str, Any]] = {}
         self._redis_client = getattr(self.backend, "_client", None)
         self._latest: dict[str, Any] = {
@@ -765,6 +767,8 @@ class RcaEngine:
             if incident_id in self._incident_order:
                 self._incident_order.remove(incident_id)
             self._incident_order.appendleft(incident_id)
+            snapshot = self._incident_snapshot(incident_record)
+            self._replace_incident_history_snapshot(snapshot)
             while len(self._incident_order) > INCIDENT_HISTORY_LIMIT:
                 dropped = self._incident_order.pop()
                 self._incident_records.pop(dropped, None)
@@ -794,6 +798,10 @@ class RcaEngine:
         with self._lock:
             return list(self._incident_order)
 
+    def incident_history(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(item) for item in self._incident_history]
+
     def get_incident(self, incident_id: str) -> dict[str, Any] | None:
         client = self._redis_client
         if client is not None:
@@ -808,6 +816,46 @@ class RcaEngine:
             if record is None:
                 return None
             return dict(record)
+
+    def _replace_incident_history_snapshot(self, snapshot: dict[str, Any]) -> None:
+        filtered = [item for item in self._incident_history if item.get("incident_id") != snapshot.get("incident_id")]
+        filtered.insert(0, snapshot)
+        self._incident_history = deque(filtered[:INCIDENT_HISTORY_SIZE], maxlen=INCIDENT_HISTORY_SIZE)
+
+    def _incident_snapshot(self, incident_record: dict[str, Any]) -> dict[str, Any]:
+        rca = incident_record.get("rca", {}) or {}
+        remediation = incident_record.get("remediation", {}) or {}
+        root_causes = rca.get("primary_root_cause", []) or []
+        remediation_status = remediation.get("status")
+        remediation_action = remediation.get("action")
+        outcome = remediation.get("details", {}).get("error")
+        if not outcome:
+            if remediation_status == "success":
+                outcome = remediation.get("expected_recovery") or "Remediation executed successfully"
+            elif remediation_status == "cooldown_skipped":
+                outcome = remediation.get("reason") or "Remediation skipped due to cooldown"
+            elif remediation_status == "failed":
+                outcome = remediation.get("reason") or "Remediation failed"
+            elif rca.get("status") == "SUPPRESSED":
+                outcome = rca.get("reason") or "Incident suppressed due to low confidence"
+            else:
+                outcome = "Awaiting remediation outcome"
+
+        return {
+            "incident_id": incident_record.get("incident_id"),
+            "timestamp": rca.get("evaluated_at") or incident_record.get("created_at"),
+            "root_cause": root_causes[0] if root_causes else None,
+            "confidence": rca.get("confidence", 0.0),
+            "status": rca.get("status", "UNCERTAIN"),
+            "affected_services": list(rca.get("affected_services", [])),
+            "causal_chain": list(rca.get("causal_chain", [])),
+            "reasoning": list(rca.get("reasoning", [])),
+            "confidence_breakdown": dict(rca.get("confidence_breakdown", {})),
+            "confidence_reasoning": rca.get("confidence_explanation"),
+            "remediation_action": remediation_action,
+            "remediation_status": remediation_status or ("suppressed" if rca.get("status") == "SUPPRESSED" else "pending"),
+            "outcome": outcome,
+        }
 
     def _build_timing_snapshot(self, incident_id: str, hypothesis: Hypothesis, evaluated_at: str) -> dict[str, Any]:
         existing = self._incident_timings.get(incident_id, {})
@@ -1249,8 +1297,12 @@ async def rca_timeline() -> dict[str, Any]:
 
 
 @app.get("/incidents")
-async def incidents() -> dict[str, list[str]]:
-    return {"incident_ids": engine.list_incidents()}
+async def incidents() -> dict[str, Any]:
+    history = engine.incident_history()
+    return {
+        "incidents": history,
+        "incident_ids": [item.get("incident_id") for item in history if item.get("incident_id")],
+    }
 
 
 @app.get("/incidents/{incident_id}")

@@ -48,6 +48,142 @@
         },
       };
     </script>
+    <style>
+      .dashboard-widget {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        --mx: 50%;
+        --my: 50%;
+        --edge-direction: to bottom;
+        --widget-glow-opacity: 0;
+      }
+
+      .dashboard-widget::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        opacity: var(--widget-glow-opacity);
+        padding: 1px;
+        background: linear-gradient(var(--edge-direction), rgba(245, 158, 11, 0.95), rgba(245, 158, 11, 0.22) 24%, transparent 55%);
+        box-shadow: 0 0 28px rgba(245, 158, 11, 0.16);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        transition: opacity 180ms ease;
+      }
+
+      .dashboard-widget.is-hovered {
+        border-color: rgba(245, 158, 11, 0.34) !important;
+      }
+
+      .landing-shell {
+        position: relative;
+        z-index: 1;
+      }
+
+      .landing-stage {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow: hidden;
+      }
+
+      .tracker-line {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        height: 100%;
+        width: 2px;
+        transform: translateX(-50%);
+        background: linear-gradient(to bottom, rgba(245, 158, 11, 0.05), rgba(245, 158, 11, 0.75), rgba(16, 24, 39, 0.25));
+        box-shadow: 0 0 30px rgba(245, 158, 11, 0.2);
+      }
+
+      .tracker-progress {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        width: 4px;
+        height: 0;
+        transform: translateX(-50%);
+        border-radius: 999px;
+        background: linear-gradient(to bottom, rgba(250, 204, 21, 0.95), rgba(16, 185, 129, 0.85));
+        box-shadow: 0 0 36px rgba(245, 158, 11, 0.5);
+        transition: height 180ms ease;
+      }
+
+      .tracker-core {
+        position: absolute;
+        left: 50%;
+        top: 12vh;
+        width: 20px;
+        height: 20px;
+        transform: translate(-50%, 0);
+        border-radius: 999px;
+        background: radial-gradient(circle at 35% 35%, #fde68a, #f59e0b 55%, #b45309 100%);
+        box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.12), 0 0 40px rgba(245, 158, 11, 0.45);
+        transition: top 180ms ease;
+      }
+
+      .landing-copy {
+        opacity: 0;
+        transform: translateY(28px);
+        transition: opacity 500ms ease, transform 500ms ease;
+      }
+
+      .landing-copy.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .story-card {
+        opacity: 0;
+        transform: translateY(30px);
+        transition: opacity 500ms ease, transform 500ms ease, border-color 250ms ease, box-shadow 250ms ease;
+      }
+
+      .story-card[data-side="left"] {
+        transform: translate3d(-36px, 30px, 0);
+      }
+
+      .story-card[data-side="right"] {
+        transform: translate3d(36px, 30px, 0);
+      }
+
+      .story-card.is-visible {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+        border-color: rgba(245, 158, 11, 0.22);
+        box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.1), 0 20px 50px rgba(0, 0, 0, 0.32);
+      }
+
+      .dashboard-shell {
+        position: relative;
+        z-index: 1;
+      }
+
+      .dashboard-shell.is-hidden {
+        display: none;
+      }
+
+      .dashboard-shell.is-visible {
+        display: block;
+      }
+
+      .unlock-prompt {
+        opacity: 0.35;
+        transition: opacity 240ms ease, transform 240ms ease, border-color 240ms ease;
+      }
+
+      .unlock-prompt.is-ready {
+        opacity: 1;
+        transform: translateY(-4px);
+        border-color: rgba(74, 222, 128, 0.28);
+      }
+    </style>
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100">
     <div class="pointer-events-none fixed inset-0 overflow-hidden">
@@ -55,7 +191,97 @@
       <div class="absolute right-[-8%] top-[10%] h-80 w-80 rounded-full bg-amber-500/10 blur-3xl"></div>
       <div class="absolute bottom-[-10%] left-[25%] h-80 w-80 rounded-full bg-red-500/10 blur-3xl"></div>
     </div>
+    <section id="landing-page" class="landing-shell">
+      <div class="landing-stage">
+        <div class="tracker-line"></div>
+        <div id="tracker-progress" class="tracker-progress"></div>
+        <div id="tracker-core" class="tracker-core"></div>
+        <div class="relative mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
+          <div class="grid w-full grid-cols-1 gap-10 lg:grid-cols-[1fr_120px_1fr]">
+            <div class="landing-copy self-start pt-24" id="landing-hero-copy">
+              <p class="text-xs uppercase tracking-[0.45em] text-amber-300">Mission Track</p>
+              <h1 class="mt-5 max-w-xl text-5xl font-semibold leading-tight text-white sm:text-6xl">
+                AI Observability, told as a live incident journey.
+              </h1>
+              <p class="mt-6 max-w-lg text-base leading-7 text-slate-300">
+                Scroll through the pipeline to follow how signals move, where failures surface, and how our RCA dashboard turns raw operational noise into action.
+              </p>
+            </div>
+            <div class="hidden lg:block"></div>
+            <div class="landing-copy self-end pb-24 lg:text-right" id="landing-side-copy">
+              <p class="text-sm uppercase tracking-[0.34em] text-slate-500">From Signal to Recovery</p>
+              <p class="mt-4 max-w-md text-sm leading-7 text-slate-400 lg:ml-auto">
+                Every reveal on the rail marks another stage in the system: service telemetry, anomaly normalization, root cause inference, and remediation readiness.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
 
+      <div class="relative z-10">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div class="h-[22vh]"></div>
+
+          <section class="grid min-h-[80vh] grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_120px_1fr]">
+            <div class="story-card rounded-3xl border border-white/10 bg-panel/85 p-7 backdrop-blur" data-side="left">
+              <p class="text-xs uppercase tracking-[0.32em] text-amber-300">Telemetry Layer</p>
+              <h2 class="mt-4 text-2xl font-semibold text-white">Distributed services emit a continuous stream of clues.</h2>
+              <p class="mt-4 text-sm leading-7 text-slate-300">
+                API, auth, cache, database, payment, and notification services all produce structured logs and metrics, giving the platform a synchronized picture of live behavior.
+              </p>
+            </div>
+            <div></div>
+            <div></div>
+          </section>
+
+          <section class="grid min-h-[80vh] grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_120px_1fr]">
+            <div></div>
+            <div></div>
+            <div class="story-card rounded-3xl border border-white/10 bg-panel/85 p-7 backdrop-blur" data-side="right">
+              <p class="text-xs uppercase tracking-[0.32em] text-emerald-300">Processing Layer</p>
+              <h2 class="mt-4 text-2xl font-semibold text-white">Event normalization transforms raw noise into usable state.</h2>
+              <p class="mt-4 text-sm leading-7 text-slate-300">
+                The event processor aligns timestamps, infers health, and builds a consistent operational timeline so RCA has a reliable substrate to reason over.
+              </p>
+            </div>
+          </section>
+
+          <section class="grid min-h-[80vh] grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_120px_1fr]">
+            <div class="story-card rounded-3xl border border-white/10 bg-panel/85 p-7 backdrop-blur" data-side="left">
+              <p class="text-xs uppercase tracking-[0.32em] text-red-300">Inference Layer</p>
+              <h2 class="mt-4 text-2xl font-semibold text-white">Root cause analysis traces impact through the dependency chain.</h2>
+              <p class="mt-4 text-sm leading-7 text-slate-300">
+                Instead of stopping at symptoms, the system scores hypotheses, correlates degraded services, and highlights the most plausible initiating fault in seconds.
+              </p>
+            </div>
+            <div></div>
+            <div></div>
+          </section>
+
+          <section class="grid min-h-[80vh] grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_120px_1fr]">
+            <div></div>
+            <div></div>
+            <div class="story-card rounded-3xl border border-white/10 bg-panel/85 p-7 backdrop-blur" data-side="right">
+              <p class="text-xs uppercase tracking-[0.32em] text-cyan-300">Control Layer</p>
+              <h2 class="mt-4 text-2xl font-semibold text-white">The dashboard becomes an operational cockpit, not just a readout.</h2>
+              <p class="mt-4 text-sm leading-7 text-slate-300">
+                Engineers can inspect incidents, trace journeys, watch SLA behavior, and inject controlled failures to validate resilience end to end.
+              </p>
+            </div>
+          </section>
+
+          <section id="landing-finish" class="flex min-h-[90vh] items-center justify-center">
+            <div id="unlock-prompt" class="unlock-prompt rounded-3xl border border-white/10 bg-white/[0.04] px-8 py-6 text-center backdrop-blur">
+              <p class="text-xs uppercase tracking-[0.38em] text-slate-500">Journey Complete</p>
+              <p class="mt-4 text-2xl font-semibold text-white sm:text-3xl">Press any key to access dashboard</p>
+              <p class="mt-3 text-sm text-slate-400">The live observability surface is ready behind this intro.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <div id="dashboard-shell" class="dashboard-shell is-hidden">
     <main class="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <header class="mb-5 flex flex-col gap-4 border-b border-white/10 pb-6 md:flex-row md:items-end md:justify-between">
         <div>
@@ -88,7 +314,7 @@
       </div>
 
       <section class="mb-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
           <p class="text-xs uppercase tracking-[0.28em] text-slate-400">System State</p>
           <div class="mt-4 flex items-center justify-between">
             <h2 id="summary-status" class="text-2xl font-semibold text-slate-100">Unknown</h2>
@@ -97,19 +323,19 @@
           <p id="summary-status-note" class="mt-3 text-sm text-slate-400">Awaiting RCA signal.</p>
         </article>
 
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
           <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Active Incident</p>
           <h2 id="summary-incident" class="mt-4 break-all text-lg font-semibold text-slate-100">None</h2>
           <p id="summary-incident-note" class="mt-3 text-sm text-slate-400">No active incident detected.</p>
         </article>
 
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
           <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Affected Services</p>
           <h2 id="summary-affected" class="mt-4 text-2xl font-semibold text-slate-100">0</h2>
           <p id="summary-services-list" class="mt-3 text-sm text-slate-400">No downstream impact.</p>
         </article>
 
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
           <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Pipeline SLA</p>
           <div class="mt-4 flex items-center gap-3">
             <span id="summary-sla-badge" class="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
@@ -121,15 +347,29 @@
       </section>
 
       <section class="grid gap-6 lg:grid-cols-12">
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-5">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-5">
           <div class="flex items-start justify-between gap-4">
             <div>
               <p class="text-xs uppercase tracking-[0.28em] text-slate-400">RCA Panel</p>
               <h2 class="mt-2 text-xl font-semibold text-white">Latest Root Cause</h2>
             </div>
-            <span id="rca-confidence-badge" class="rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-xs font-medium text-yellow-300">
-              0%
-            </span>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <button
+                id="explain-mode-toggle"
+                class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300 transition duration-200 hover:border-amber-300/40 hover:text-amber-200"
+              >
+                Explain Mode 🧠
+              </button>
+              <button
+                id="back-to-live"
+                class="hidden rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 transition duration-200 hover:border-emerald-300/40"
+              >
+                Back to Live
+              </button>
+              <span id="rca-confidence-badge" class="rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-xs font-medium text-yellow-300">
+                0%
+              </span>
+            </div>
           </div>
           <div class="mt-4 h-2 overflow-hidden rounded-full bg-white/5">
             <div id="rca-confidence-bar" class="h-full w-0 rounded-full bg-yellow-400 transition-all duration-300"></div>
@@ -154,7 +394,7 @@
           </div>
         </article>
 
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-7">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-7">
           <div class="flex items-start justify-between gap-4">
             <div>
               <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Timeline Panel</p>
@@ -172,7 +412,7 @@
           </div>
         </article>
 
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-12">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-12">
           <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Trace View</p>
@@ -206,11 +446,11 @@
           </div>
         </article>
 
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
+        <article id="incident-history-card" class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
           <div class="flex items-start justify-between gap-4">
             <div>
-              <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Incident List</p>
-              <h2 class="mt-2 text-xl font-semibold text-white">Latest Incidents</h2>
+              <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Incident History</p>
+              <h2 class="mt-2 text-xl font-semibold text-white">Recent RCA Snapshots</h2>
             </div>
             <span id="incident-count" class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300">
               0 total
@@ -222,9 +462,52 @@
               Waiting for events...
             </div>
           </div>
+
+          <div id="incident-detail-panel" class="absolute inset-x-4 top-24 bottom-4 z-20 hidden overflow-y-auto rounded-3xl border border-amber-400/20 bg-slate-950/96 p-5 shadow-[0_24px_80px_rgba(0,0,0,0.45)] backdrop-blur">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs uppercase tracking-[0.24em] text-slate-500">Incident Detail</p>
+                <p id="detail-incident-id" class="mt-2 break-all text-sm font-medium text-slate-200">None selected</p>
+                <p class="mt-2 text-xs text-slate-500">Press Enter to close</p>
+              </div>
+              <span id="detail-status-badge" class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-slate-300">
+                LIVE
+              </span>
+            </div>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
+                <p class="text-xs uppercase tracking-[0.22em] text-slate-500">Confidence</p>
+                <p id="detail-confidence" class="mt-2 text-lg font-semibold text-white">0%</p>
+              </div>
+              <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
+                <p class="text-xs uppercase tracking-[0.22em] text-slate-500">Outcome</p>
+                <p id="detail-outcome" class="mt-2 text-sm leading-6 text-slate-300">Awaiting selection.</p>
+              </div>
+            </div>
+            <div class="mt-4 space-y-4">
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-slate-500">Causal Chain</p>
+                <p id="detail-causal-chain" class="mt-2 text-sm leading-6 text-slate-300">Awaiting selection.</p>
+              </div>
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-slate-500">Reasoning</p>
+                <div id="detail-reasoning" class="mt-2 flex flex-wrap gap-2">
+                  <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm text-slate-400">Awaiting selection.</span>
+                </div>
+              </div>
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-slate-500">ML Signals</p>
+                <p id="detail-ml-signals" class="mt-2 text-sm leading-6 text-slate-300">Awaiting selection.</p>
+              </div>
+              <div>
+                <p class="text-xs uppercase tracking-[0.22em] text-slate-500">Action Taken</p>
+                <p id="detail-action" class="mt-2 text-sm leading-6 text-slate-300">Awaiting selection.</p>
+              </div>
+            </div>
+          </div>
         </article>
 
-        <article id="latency-card" class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
+        <article id="latency-card" class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
           <div class="flex items-start justify-between gap-4">
             <div>
               <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Latency Panel</p>
@@ -260,7 +543,7 @@
           </div>
         </article>
 
-        <article class="rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
+        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
           <div class="flex items-start justify-between gap-4">
             <div>
               <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Control Panel</p>
@@ -298,17 +581,25 @@
         </article>
       </section>
     </main>
+    </div>
 
     <script>
-      const API_BASE = "http://localhost:8005";
-      const TRACE_API_BASE = "http://localhost:8000";
-      const INJECT_URL = "http://localhost:8004/inject";
+      const API_BASE = "http://127.0.0.1:8005";
+      const TRACE_API_BASE = API_BASE;
+      const INJECT_URL = "http://127.0.0.1:8004/inject";
+      const landingState = {
+        unlockReady: false,
+        dashboardVisible: false,
+        pollingStarted: false,
+      };
       const state = {
         rca: null,
         timeline: null,
         incidents: null,
         latency: null,
         trace: null,
+        selectedIncident: null,
+        explainMode: false,
         lastTimelineSignature: "",
         errors: {
           rca: false,
@@ -353,6 +644,308 @@
       function formatMs(value) {
         const numeric = Number(value || 0);
         return `${numeric.toFixed(numeric % 1 === 0 ? 0 : 2)} ms`;
+      }
+
+      function formatMlSignals(summary) {
+        const logSignal = Number(summary?.log_signal || 0);
+        const metricSignal = Number(summary?.metric_signal || 0);
+
+        if (logSignal === 0 && metricSignal === 0) {
+          return "No ML anomaly signal detected for this incident.";
+        }
+
+        return `Log ${formatPercent(logSignal)} • Metric ${formatPercent(metricSignal)}`;
+      }
+
+      function formatClock(value) {
+        if (!value) {
+          return "--:--";
+        }
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+          return "--:--";
+        }
+        return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+
+      function getFreezeActive() {
+        return Boolean(state.explainMode && state.selectedIncident);
+      }
+
+      function getDisplayedRCA() {
+        return getFreezeActive() ? state.selectedIncident.rca || {} : state.rca || {};
+      }
+
+      function getDisplayedTimeline() {
+        return getFreezeActive() ? { timeline: state.selectedIncident.timeline || [], window_seconds: state.selectedIncident.rca?.window_seconds || "--" } : state.timeline || {};
+      }
+
+      function hasDisplayError(key) {
+        if (getFreezeActive() && (key === "rca" || key === "timeline")) {
+          return false;
+        }
+        return hasDataError(key);
+      }
+
+      function getStatusBadgeMarkup(status, compact = false) {
+        const normalized = String(status || "UNKNOWN").toUpperCase();
+        const classes =
+          normalized === "SUPPRESSED"
+            ? "border-slate-400/20 bg-slate-400/10 text-slate-300"
+            : normalized === "CONFIDENT" || normalized === "RESOLVED" || normalized === "SUCCESS"
+              ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
+              : normalized === "FAILED" || normalized === "ERROR"
+                ? "border-red-400/20 bg-red-400/10 text-red-300"
+                : "border-yellow-400/20 bg-yellow-400/10 text-yellow-300";
+        return `<span class="rounded-full border px-${compact ? "2.5" : "3"} py-1 text-[10px] font-semibold tracking-[0.18em] ${classes}">${escapeHtml(normalized)}</span>`;
+      }
+
+      function renderExplainControls() {
+        const explainButton = document.getElementById("explain-mode-toggle");
+        const backButton = document.getElementById("back-to-live");
+        if (explainButton) {
+          explainButton.className = `rounded-full border px-3 py-1 text-xs font-medium transition duration-200 ${
+            getFreezeActive()
+              ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
+              : "border-white/10 bg-white/5 text-slate-300 hover:border-amber-300/40 hover:text-amber-200"
+          }`;
+        }
+        if (backButton) {
+          backButton.classList.toggle("hidden", !getFreezeActive());
+        }
+      }
+
+      function renderIncidentDetail() {
+        const panel = document.getElementById("incident-detail-panel");
+        const detail = state.selectedIncident;
+        if (!panel) {
+          return;
+        }
+        if (!detail) {
+          panel.classList.add("hidden");
+          return;
+        }
+
+        const rca = detail.rca || {};
+        const remediation = detail.remediation || {};
+        const reasoning = Array.isArray(rca.reasoning) ? rca.reasoning : [];
+        const causalChain = Array.isArray(rca.causal_chain) ? rca.causal_chain : [];
+        const mlSummary = rca.ml_summary || {};
+        panel.classList.remove("hidden");
+        setText("detail-incident-id", detail.incident_id || rca.incident_id || "Unknown");
+        setText("detail-confidence", formatPercent(rca.confidence || 0));
+        setText("detail-outcome", detail.outcome || remediation.expected_recovery || remediation.reason || "Awaiting remediation outcome.");
+        setText("detail-causal-chain", causalChain.length ? causalChain.join(" | ") : "No causal chain recorded.");
+        setText(
+          "detail-ml-signals",
+          formatMlSignals(mlSummary)
+        );
+        setText(
+          "detail-action",
+          remediation.action
+            ? `${serviceLabel(remediation.target_service || rca.primary_root_cause?.[0])}: ${remediation.action} (${remediation.status || "pending"})`
+            : detail.remediation_action
+              ? `${detail.remediation_action} (${detail.remediation_status || "pending"})`
+              : "No remediation action recorded."
+        );
+
+        const statusBadge = document.getElementById("detail-status-badge");
+        if (statusBadge) {
+          statusBadge.textContent = getDisplayedRCA().status || detail.status || "LIVE";
+          statusBadge.className = `rounded-full border px-3 py-1 text-[10px] font-semibold tracking-[0.18em] ${
+            (getDisplayedRCA().status || detail.status) === "SUPPRESSED"
+              ? "border-slate-400/20 bg-slate-400/10 text-slate-300"
+              : (getDisplayedRCA().status || detail.status) === "CONFIDENT"
+                ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
+                : (getDisplayedRCA().status || detail.status) === "FAILED"
+                  ? "border-red-400/20 bg-red-400/10 text-red-300"
+                  : "border-yellow-400/20 bg-yellow-400/10 text-yellow-300"
+          }`;
+        }
+
+        const reasoningContainer = document.getElementById("detail-reasoning");
+        if (reasoningContainer) {
+          reasoningContainer.innerHTML = reasoning.length
+            ? reasoning.map((item) => `<span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm text-slate-300">${escapeHtml(item)}</span>`).join("")
+            : '<span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm text-slate-400">No reasoning recorded.</span>';
+        }
+      }
+
+      async function selectIncident(incidentId) {
+        if (!incidentId) {
+          return;
+        }
+        try {
+          const detail = await fetchJSON(`${API_BASE}/incidents/${encodeURIComponent(incidentId)}`);
+          const rca = detail.rca || {};
+          const remediation = detail.remediation || {};
+          state.selectedIncident = {
+            incident_id: detail.incident_id || incidentId,
+            timestamp: rca.evaluated_at || detail.created_at,
+            status: rca.status,
+            outcome:
+              remediation.details?.error
+              || remediation.expected_recovery
+              || remediation.reason
+              || (rca.status === "SUPPRESSED" ? (rca.reason || "Suppressed due to low confidence") : "Awaiting remediation outcome"),
+            remediation_action: remediation.action,
+            remediation_status: remediation.status,
+            rca,
+            timeline: Array.isArray(detail.timeline) ? detail.timeline : [],
+            remediation,
+          };
+          state.explainMode = true;
+          renderAll();
+        } catch (err) {
+          console.error("Fetch error:", err);
+        }
+      }
+
+      function enterExplainModeFromLive() {
+        if (!state.selectedIncident) {
+          state.selectedIncident = {
+            incident_id: state.rca?.incident_id || "live-view",
+            timestamp: state.rca?.evaluated_at || new Date().toISOString(),
+            status: state.rca?.status || "LIVE",
+            outcome: "Frozen from live RCA feed.",
+            remediation_action: null,
+            remediation_status: null,
+            rca: JSON.parse(JSON.stringify(state.rca || {})),
+            timeline: JSON.parse(JSON.stringify(state.timeline?.timeline || [])),
+            remediation: {},
+          };
+        }
+        state.explainMode = true;
+        renderAll();
+      }
+
+      function backToLive() {
+        state.selectedIncident = null;
+        state.explainMode = false;
+        renderAll();
+      }
+
+      function closeIncidentPopup() {
+        state.selectedIncident = null;
+        state.explainMode = false;
+        renderAll();
+      }
+
+      function initializeWidgetHoverTracking() {
+        const widgets = document.querySelectorAll(".dashboard-widget");
+        widgets.forEach((widget) => {
+          if (widget.dataset.glowBound === "true") {
+            return;
+          }
+
+          const updateGlow = (event) => {
+            const rect = widget.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            const distances = {
+              top: y,
+              right: rect.width - x,
+              bottom: rect.height - y,
+              left: x,
+            };
+            const nearestEdge = Object.entries(distances).sort((a, b) => a[1] - b[1])[0][0];
+            const edgeDirectionMap = {
+              top: "to bottom",
+              right: "to left",
+              bottom: "to top",
+              left: "to right",
+            };
+
+            widget.style.setProperty("--mx", `${x}px`);
+            widget.style.setProperty("--my", `${y}px`);
+            widget.style.setProperty("--edge-direction", edgeDirectionMap[nearestEdge]);
+            widget.style.setProperty("--widget-glow-opacity", "1");
+            widget.classList.add("is-hovered");
+          };
+
+          const clearGlow = () => {
+            widget.style.setProperty("--widget-glow-opacity", "0");
+            widget.classList.remove("is-hovered");
+          };
+
+          widget.addEventListener("pointerenter", updateGlow);
+          widget.addEventListener("pointermove", updateGlow);
+          widget.addEventListener("pointerleave", clearGlow);
+          widget.dataset.glowBound = "true";
+        });
+      }
+
+      function initializeLandingExperience() {
+        const revealNodes = document.querySelectorAll(".landing-copy, .story-card");
+        const progressBar = document.getElementById("tracker-progress");
+        const trackerCore = document.getElementById("tracker-core");
+        const landingPage = document.getElementById("landing-page");
+        const finishSection = document.getElementById("landing-finish");
+        const unlockPrompt = document.getElementById("unlock-prompt");
+        const dashboardShell = document.getElementById("dashboard-shell");
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-visible");
+              }
+            });
+          },
+          { threshold: 0.28 }
+        );
+
+        revealNodes.forEach((node) => observer.observe(node));
+
+        const syncLandingProgress = () => {
+          if (!landingPage || landingState.dashboardVisible) {
+            return;
+          }
+
+          const maxScroll = Math.max(1, landingPage.offsetHeight - window.innerHeight);
+          const currentScroll = Math.max(0, Math.min(window.scrollY, maxScroll));
+          const progress = currentScroll / maxScroll;
+
+          if (progressBar) {
+            progressBar.style.height = `${Math.max(12, progress * window.innerHeight)}px`;
+          }
+          if (trackerCore) {
+            trackerCore.style.top = `${12 + progress * 70}vh`;
+          }
+
+          const finishRect = finishSection?.getBoundingClientRect();
+          const ready = Boolean(finishRect && finishRect.top <= window.innerHeight * 0.72);
+          landingState.unlockReady = ready;
+          unlockPrompt?.classList.toggle("is-ready", ready);
+        };
+
+        const showDashboard = () => {
+          if (!landingState.unlockReady || landingState.dashboardVisible) {
+            return;
+          }
+
+          landingState.dashboardVisible = true;
+          landingPage?.classList.add("hidden");
+          dashboardShell?.classList.remove("is-hidden");
+          dashboardShell?.classList.add("is-visible");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          initializeWidgetHoverTracking();
+          startDashboardPolling();
+        };
+
+        window.addEventListener("scroll", syncLandingProgress, { passive: true });
+        window.addEventListener("resize", syncLandingProgress);
+        document.addEventListener("keydown", showDashboard);
+        syncLandingProgress();
+      }
+
+      function startDashboardPolling() {
+        if (landingState.pollingStarted) {
+          return;
+        }
+        landingState.pollingStarted = true;
+        refreshData();
+        setInterval(refreshData, 2000);
       }
 
       function getStatusTheme(status) {
@@ -404,14 +997,14 @@
         }
 
         if (existing) {
-          existing.textContent = "Data may be outdated";
+          existing.textContent = "Backend connection issue";
           return;
         }
 
         const note = document.createElement("p");
         note.id = "stale-data-note";
         note.className = "mt-2 text-xs font-medium text-red-400";
-        note.textContent = "Data may be outdated";
+        note.textContent = "Backend connection issue";
         refreshCard.appendChild(note);
       }
 
@@ -473,10 +1066,10 @@
       }
 
       function renderRCA() {
-        const rca = state.rca || {};
+        const rca = getDisplayedRCA();
         const rootCause = Array.isArray(rca.primary_root_cause) && rca.primary_root_cause.length
           ? rca.primary_root_cause.map(serviceLabel).join(", ")
-          : hasDataError("rca")
+          : hasDisplayError("rca")
             ? "Failed to load data"
             : "Waiting for events...";
         const alternatives = Array.isArray(rca.alternative_causes) ? rca.alternative_causes : [];
@@ -492,7 +1085,7 @@
         setText("rca-root-cause", rootCause);
         setText(
           "rca-confidence-explanation",
-          hasDataError("rca")
+          hasDisplayError("rca")
             ? "Failed to load data"
             : rca.status === "SUPPRESSED"
               ? `${rca.reason || "Low confidence"}${rca.confidence ? ` (${formatPercent(rca.confidence)} below 60%)` : ""}`
@@ -521,7 +1114,7 @@
               ? "border-slate-400/20 bg-slate-400/10 shadow-glow"
               : hasRootCause
               ? "border-red-400/30 bg-red-500/10 shadow-redglow"
-              : hasDataError("rca")
+              : hasDisplayError("rca")
                 ? "border-red-400/20 bg-white/[0.04] shadow-glow"
                 : "border-white/10 bg-white/[0.04] shadow-glow"
           }`;
@@ -529,7 +1122,7 @@
         const rootTitle = document.getElementById("rca-root-cause");
         if (rootTitle) {
           rootTitle.className = `mt-2 text-3xl font-semibold ${
-            rca.status === "SUPPRESSED" ? "text-slate-200" : hasRootCause ? "text-red-200" : hasDataError("rca") ? "text-red-400" : "text-slate-200"
+            rca.status === "SUPPRESSED" ? "text-slate-200" : hasRootCause ? "text-red-200" : hasDisplayError("rca") ? "text-red-400" : "text-slate-200"
           }`;
         }
 
@@ -541,8 +1134,11 @@
         if (!alternatives.length) {
           container.innerHTML =
             hasDataError("rca")
+            && !getFreezeActive()
               ? '<span class="rounded-full border border-red-400/20 bg-red-400/10 px-3 py-1 text-sm text-red-400">Failed to load data</span>'
               : '<span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm text-slate-400 animate-pulse">Waiting for events...</span>';
+          renderIncidentDetail();
+          renderExplainControls();
           return;
         }
 
@@ -552,10 +1148,12 @@
             return `<span class="rounded-full border border-yellow-400/20 bg-yellow-400/10 px-3 py-1 text-sm text-yellow-200">${escapeHtml(serviceLabel(label))}</span>`;
           })
           .join("");
+        renderIncidentDetail();
+        renderExplainControls();
       }
 
       function renderTimeline() {
-        const payload = state.timeline || {};
+        const payload = getDisplayedTimeline();
         const items = Array.isArray(payload.timeline) ? payload.timeline : [];
         const signature = JSON.stringify(items.map((item) => `${item.time || ""}-${item.service || ""}-${item.message || ""}`));
         const container = document.getElementById("timeline-list");
@@ -569,7 +1167,7 @@
 
         if (!items.length) {
           container.innerHTML =
-            hasDataError("timeline")
+            hasDisplayError("timeline")
               ? '<div class="rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-400">Failed to load data</div>'
               : '<div class="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400 animate-pulse">Waiting for events...</div>';
           return;
@@ -613,14 +1211,14 @@
 
       function renderIncidents() {
         const payload = state.incidents || {};
-        const incidentIds = Array.isArray(payload.incident_ids) ? payload.incident_ids.slice(0, 5) : [];
-        setText("incident-count", `${Array.isArray(payload.incident_ids) ? payload.incident_ids.length : 0} total`);
+        const incidents = Array.isArray(payload.incidents) ? payload.incidents.slice(0, 5) : [];
+        setText("incident-count", `${incidents.length} total`);
         const container = document.getElementById("incident-list");
         if (!container) {
           return;
         }
 
-        if (!incidentIds.length) {
+        if (!incidents.length) {
           container.innerHTML =
             hasDataError("incidents")
               ? '<div class="rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-400">Failed to load data</div>'
@@ -628,16 +1226,30 @@
           return;
         }
 
-        container.innerHTML = incidentIds
+        container.innerHTML = incidents
           .map(
-            (incidentId, index) => `
-              <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
-                <p class="text-xs uppercase tracking-[0.24em] text-slate-500">Incident ${index + 1}</p>
-                <p class="mt-2 break-all text-sm font-medium text-slate-200">${escapeHtml(incidentId)}</p>
-              </div>
+            (incident, index) => `
+              <button
+                type="button"
+                data-incident-id="${escapeHtml(incident.incident_id || "")}"
+                class="incident-history-item w-full rounded-2xl border ${state.selectedIncident?.incident_id === incident.incident_id ? "border-amber-400/30 bg-amber-400/10" : "border-white/10 bg-panelSoft"} p-4 text-left transition duration-200 hover:border-amber-300/30 hover:bg-white/[0.06]"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <p class="text-xs uppercase tracking-[0.24em] text-slate-500">Incident ${index + 1}</p>
+                    <p class="mt-2 text-sm font-medium text-slate-200">[${escapeHtml(formatClock(incident.timestamp))}] ${escapeHtml(serviceLabel(incident.root_cause))}</p>
+                    <p class="mt-2 text-xs text-slate-400">${escapeHtml(incident.outcome || "No outcome yet")}</p>
+                  </div>
+                  ${getStatusBadgeMarkup(incident.remediation_status === "success" ? "RESOLVED" : incident.status || incident.remediation_status, true)}
+                </div>
+              </button>
             `
           )
           .join("");
+
+        container.querySelectorAll(".incident-history-item").forEach((button) => {
+          button.addEventListener("click", () => selectIncident(button.dataset.incidentId));
+        });
       }
 
       function renderLatency() {
@@ -679,7 +1291,7 @@
           progressLabel.textContent = `${progress}%`;
         }
         if (card) {
-          card.className = `rounded-3xl border bg-panel/90 p-7 transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4 ${
+          card.className = `dashboard-widget rounded-3xl border bg-panel/90 p-7 transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4 ${
             hasDataError("latency")
               ? "border-red-400/20 shadow-redglow"
               : within
@@ -749,45 +1361,99 @@
       }
 
       async function fetchJSON(url) {
+        console.log("Fetching from:", url);
         const response = await fetch(url);
         if (!response.ok) {
-          throw new Error(`Request failed: ${response.status}`);
+          throw new Error(`API error: ${response.status}`);
         }
         return response.json();
       }
 
       async function fetchRCA() {
         try {
-          state.rca = await fetchJSON(`${API_BASE}/rca/latest`);
+          const data = await fetchJSON(`${API_BASE}/rca/latest`);
+          state.rca = data;
           state.errors.rca = false;
-        } catch (error) {
+        } catch (err) {
+          console.error("Fetch error:", err);
+          state.rca = null;
           state.errors.rca = true;
         }
       }
 
       async function fetchTimeline() {
         try {
-          state.timeline = await fetchJSON(`${API_BASE}/rca/timeline`);
+          const data = await fetchJSON(`${API_BASE}/rca/timeline`);
+          state.timeline = data;
           state.errors.timeline = false;
-        } catch (error) {
+        } catch (err) {
+          console.error("Fetch error:", err);
+          state.timeline = null;
           state.errors.timeline = true;
         }
       }
 
       async function fetchIncidents() {
         try {
-          state.incidents = await fetchJSON(`${API_BASE}/incidents`);
+          const data = await fetchJSON(`${API_BASE}/incidents`);
+          if (Array.isArray(data.incidents)) {
+            state.incidents = data;
+          } else if (Array.isArray(data.incident_ids) && data.incident_ids.length) {
+            const details = await Promise.all(
+              data.incident_ids.slice(0, 10).map(async (incidentId) => {
+                try {
+                  const detail = await fetchJSON(`${API_BASE}/incidents/${encodeURIComponent(incidentId)}`);
+                  const rca = detail.rca || {};
+                  const remediation = detail.remediation || {};
+                  return {
+                    incident_id: detail.incident_id || incidentId,
+                    timestamp: rca.evaluated_at || detail.created_at,
+                    root_cause: Array.isArray(rca.primary_root_cause) ? rca.primary_root_cause[0] : null,
+                    confidence: rca.confidence || 0,
+                    status: rca.status || "UNKNOWN",
+                    affected_services: Array.isArray(rca.affected_services) ? rca.affected_services : [],
+                    causal_chain: Array.isArray(rca.causal_chain) ? rca.causal_chain : [],
+                    reasoning: Array.isArray(rca.reasoning) ? rca.reasoning : [],
+                    confidence_breakdown: rca.confidence_breakdown || {},
+                    confidence_reasoning: rca.confidence_explanation || "",
+                    remediation_action: remediation.action || null,
+                    remediation_status: remediation.status || (rca.status === "SUPPRESSED" ? "suppressed" : "pending"),
+                    outcome:
+                      remediation.details?.error
+                      || remediation.expected_recovery
+                      || remediation.reason
+                      || (rca.status === "SUPPRESSED" ? (rca.reason || "Suppressed due to low confidence") : "Awaiting remediation outcome"),
+                  };
+                } catch (err) {
+                  console.error("Fetch error:", err);
+                  return null;
+                }
+              })
+            );
+
+            state.incidents = {
+              incidents: details.filter(Boolean),
+              incident_ids: data.incident_ids,
+            };
+          } else {
+            state.incidents = { incidents: [], incident_ids: [] };
+          }
           state.errors.incidents = false;
-        } catch (error) {
+        } catch (err) {
+          console.error("Fetch error:", err);
+          state.incidents = null;
           state.errors.incidents = true;
         }
       }
 
       async function fetchLatency() {
         try {
-          state.latency = await fetchJSON(`${API_BASE}/debug/latency`);
+          const data = await fetchJSON(`${API_BASE}/debug/latency`);
+          state.latency = data;
           state.errors.latency = false;
-        } catch (error) {
+        } catch (err) {
+          console.error("Fetch error:", err);
+          state.latency = null;
           state.errors.latency = true;
         }
       }
@@ -800,9 +1466,12 @@
           return;
         }
         try {
-          state.trace = await fetchJSON(`${TRACE_API_BASE}/trace/view?trace_id=${encodeURIComponent(traceId)}`);
+          const data = await fetchJSON(`${TRACE_API_BASE}/trace/view?trace_id=${encodeURIComponent(traceId)}`);
+          state.trace = data;
           state.errors.trace = false;
-        } catch (error) {
+        } catch (err) {
+          console.error("Fetch error:", err);
+          state.trace = null;
           state.errors.trace = true;
         }
         renderTrace();
@@ -842,6 +1511,7 @@
         }
 
         try {
+          console.log("Fetching from:", INJECT_URL);
           const response = await fetch(INJECT_URL, {
             method: "POST",
             headers: {
@@ -850,7 +1520,7 @@
             body: JSON.stringify(payload),
           });
           if (!response.ok) {
-            throw new Error(`Injection failed: ${response.status}`);
+            throw new Error(`API error: ${response.status}`);
           }
           const result = await response.json();
           if (chip) {
@@ -862,14 +1532,15 @@
             message.textContent = `${serviceLabel(result.service)} ${result.type} fault injected for ${result.duration}s.`;
           }
           refreshData();
-        } catch (error) {
+        } catch (err) {
+          console.error("Fetch error:", err);
           if (chip) {
             chip.className = "rounded-full border border-red-400/30 bg-red-400/10 px-3 py-1 text-xs font-medium text-red-300";
             chip.textContent = "Failed";
           }
           if (message) {
             message.className = "mt-4 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-200 animate-fadein";
-            message.textContent = error.message;
+            message.textContent = err.message;
           }
         } finally {
           setInjectionState(buttonId, spinnerId, labelId, false, idleLabel);
@@ -911,6 +1582,17 @@
         fetchTrace(input?.value?.trim() || "");
       });
 
+      document.getElementById("explain-mode-toggle").addEventListener("click", () => {
+        if (getFreezeActive()) {
+          state.explainMode = false;
+          renderAll();
+          return;
+        }
+        enterExplainModeFromLive();
+      });
+
+      document.getElementById("back-to-live").addEventListener("click", backToLive);
+
       document.getElementById("trace-input").addEventListener("keydown", (event) => {
         if (event.key === "Enter") {
           const input = document.getElementById("trace-input");
@@ -918,8 +1600,18 @@
         }
       });
 
-      refreshData();
-      setInterval(refreshData, 2000);
+      document.addEventListener("keydown", (event) => {
+        if (landingState.dashboardVisible && state.selectedIncident && (event.key === "Enter" || event.key === "Return")) {
+          const activeElement = document.activeElement;
+          if (activeElement?.id === "trace-input") {
+            return;
+          }
+          event.preventDefault();
+          closeIncidentPopup();
+        }
+      });
+
+      initializeLandingExperience();
     </script>
   </body>
 </html>
