@@ -16,7 +16,8 @@ SERVICE_NAME = get_env("SERVICE_NAME", "remediation-service")
 REMEDIATION_TOPIC = get_env("REMEDIATION_TOPIC", "remediation_triggers_topic")
 REMEDIATION_RESULTS_TOPIC = get_env("REMEDIATION_RESULTS_TOPIC", "remediation_results_topic")
 CACHE_SERVICE_URL = get_env("CACHE_SERVICE_URL", "http://localhost:8001")
-REMEDIATION_COOLDOWN_SECONDS = float(get_env("REMEDIATION_COOLDOWN_SECONDS", "5"))
+SYNTHETIC_GENERATOR_URL = get_env("SYNTHETIC_GENERATOR_URL", "http://localhost:8004")
+REMEDIATION_COOLDOWN_SECONDS = float(get_env("REMEDIATION_COOLDOWN_SECONDS", "2"))
 
 
 class RemediationEngine:
@@ -95,7 +96,9 @@ class RemediationEngine:
             return ("restart_database", "database-service")
         if primary_root_cause == "cache-service":
             return ("clear_cache", "cache-service")
-        return None
+        
+        # Generic remediation for other services to support the closed-loop demo
+        return (f"remediate_{primary_root_cause.replace('-', '_')}", primary_root_cause)
 
     def _execute_action(
         self,
@@ -118,7 +121,15 @@ class RemediationEngine:
                 time.sleep(0.05)
                 details["simulation"] = "restart_db() invoked"
             else:
-                status = "ignored"
+                details["simulation"] = f"Action {action_name} executed"
+            
+            # Closed-loop: notify generator to stop the failure
+            try:
+                with httpx.Client(timeout=2.0) as client:
+                    gen_resp = client.post(f"{SYNTHETIC_GENERATOR_URL}/clear/{target_service}")
+                    details["generator_sync"] = gen_resp.json()
+            except Exception as gen_exc:
+                details["generator_sync_error"] = str(gen_exc)
         except Exception as exc:
             status = "failed"
             details["error"] = str(exc)
