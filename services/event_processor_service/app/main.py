@@ -16,6 +16,7 @@ from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
 from services.common.app.logging_utils import utc_timestamp_ms
 from services.common.app.plain_logging import get_plain_logger
+from services.common.app.online_stats import OnlineStats, ExponentialMovingAverage
 
 SERVICE_NAME = get_env("SERVICE_NAME", "event-processor-service")
 LOGS_TOPIC = get_env("LOGS_TOPIC", "logs_topic")
@@ -23,12 +24,12 @@ METRICS_TOPIC = get_env("METRICS_TOPIC", "metrics_topic")
 NORMALIZED_TOPIC = get_env("NORMALIZED_TOPIC", "normalized_events_topic")
 HEALTH_TOPIC = get_env("HEALTH_TOPIC", "service_health_topic")
 LATENCY_THRESHOLD_MS = float(get_env("LATENCY_THRESHOLD_MS", "500"))
-ERROR_SPIKE_COUNT = int(get_env("ERROR_SPIKE_COUNT", "3"))
-WINDOW_SECONDS = int(get_env("WINDOW_SECONDS", "10"))
-ORDERING_BUFFER_SECONDS = float(get_env("ORDERING_BUFFER_SECONDS", "0.35"))
+ERROR_SPIKE_COUNT = int(get_env("ERROR_SPIKE_COUNT", "2"))
+WINDOW_SECONDS = int(get_env("WINDOW_SECONDS", "5"))
+ORDERING_BUFFER_SECONDS = float(get_env("ORDERING_BUFFER_SECONDS", "0.1"))
 PROCESS_BATCH_SIZE = int(get_env("PROCESS_BATCH_SIZE", "64"))
 QUEUE_MAXSIZE = int(get_env("QUEUE_MAXSIZE", "4096"))
-LATENCY_TREND_THRESHOLD_MS = float(get_env("LATENCY_TREND_THRESHOLD_MS", "120"))
+LATENCY_TREND_THRESHOLD_MS = float(get_env("LATENCY_TREND_THRESHOLD_MS", "80"))
 
 
 def parse_timestamp_to_epoch(timestamp: str | None) -> float:
@@ -44,6 +45,11 @@ class ServiceWindowState:
     recent_errors: deque[float]
     recent_latencies: deque[tuple[float, float]]
     reorder_buffer: list[dict[str, Any]]
+    latency_stats: OnlineStats
+    error_interval_stats: OnlineStats
+    ema_fast: ExponentialMovingAverage
+    ema_slow: ExponentialMovingAverage
+    last_error_time: float | None = None
     latest_status_update: str = "OK"
 
 
@@ -58,6 +64,10 @@ class EventProcessor:
                 recent_errors=deque(),
                 recent_latencies=deque(),
                 reorder_buffer=[],
+                latency_stats=OnlineStats(),
+                error_interval_stats=OnlineStats(),
+                ema_fast=ExponentialMovingAverage(alpha=0.3),
+                ema_slow=ExponentialMovingAverage(alpha=0.1),
                 latest_status_update="OK",
             )
         )
@@ -252,8 +262,16 @@ class EventProcessor:
             self._trim_locked(time.time())
 
             state.recent_latencies.append((event_timestamp_epoch, latency))
+            if latency > 0:
+                state.latency_stats.push(latency)
+                state.ema_fast.update(latency)
+                state.ema_slow.update(latency)
+
             if event_type == "ERROR":
                 state.recent_errors.append(event_timestamp_epoch)
+                if state.last_error_time is not None:
+                    state.error_interval_stats.push(event_timestamp_epoch - state.last_error_time)
+                state.last_error_time = event_timestamp_epoch
 
             while state.recent_latencies and state.recent_latencies[0][0] < event_timestamp_epoch - WINDOW_SECONDS:
                 state.recent_latencies.popleft()
@@ -261,7 +279,7 @@ class EventProcessor:
                 state.recent_errors.popleft()
 
             recent_error_count = len(state.recent_errors)
-            latency_trend = self._latency_trend_ms(state.recent_latencies)
+            latency_trend = state.ema_fast.value - state.ema_slow.value
             high_latency = latency > LATENCY_THRESHOLD_MS
             error_spike = recent_error_count >= ERROR_SPIKE_COUNT or error_rate >= 0.5
             increasing_latency = latency_trend >= LATENCY_TREND_THRESHOLD_MS
@@ -323,15 +341,27 @@ class EventProcessor:
             signal_text = f"{event_type or ''} {message}".upper()
             keyword_hits = sum(1 for token in ("ERROR", "FAIL", "TIMEOUT") if token in signal_text)
             keyword_score = min(1.0, 0.45 * keyword_hits)
-            frequency_score = min(1.0, recent_error_count / max(1, ERROR_SPIKE_COUNT))
+            
+            # Using Z-score style logic for error frequency if we have enough intervals
+            error_freq_score = 0.0
+            if state.error_interval_stats.count > 2:
+                # If current interval is much smaller than mean interval, it's a spike
+                if state.last_error_time:
+                    curr_interval = time.time() - state.last_error_time
+                    if curr_interval < state.error_interval_stats.mean_val * 0.5:
+                        error_freq_score = 0.6
+            
+            frequency_score = max(error_freq_score, min(1.0, recent_error_count / max(1, ERROR_SPIKE_COUNT)))
             log_score = round(min(1.0, 0.65 * keyword_score + 0.35 * frequency_score), 3)
         if source_topic == METRICS_TOPIC:
-            latencies = [value for _, value in state.recent_latencies if value > 0]
-            previous_latencies = latencies[:-1] if len(latencies) > 1 else latencies
-            rolling_average = sum(previous_latencies) / len(previous_latencies) if previous_latencies else latency
-            sudden_increase = max(0.0, latency - rolling_average)
-            sudden_score = min(1.0, sudden_increase / max(LATENCY_TREND_THRESHOLD_MS, 1.0))
-            deviation_score = min(1.0, abs(latency - rolling_average) / max(rolling_average, 100.0))
+            # Using Z-score instead of simple rolling average deviation
+            z_dev = state.latency_stats.z_score(latency)
+            sudden_score = min(1.0, z_dev / 3.0) # 3 sigma is very anomalous
+            
+            # Deviation from EMA
+            ema_dev = abs(latency - state.ema_slow.value)
+            deviation_score = min(1.0, ema_dev / max(state.ema_slow.value, 100.0))
+            
             metric_score = round(min(1.0, 0.55 * sudden_score + 0.45 * deviation_score), 3)
         return {
             "distilbert_log_score": log_score,
