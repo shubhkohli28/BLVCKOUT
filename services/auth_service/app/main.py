@@ -1,3 +1,5 @@
+import threading
+
 import httpx
 from fastapi import FastAPI
 from fastapi import HTTPException
@@ -5,6 +7,7 @@ from fastapi import Request
 
 from services.common.app.config import get_env
 from services.common.app.contracts import DataResponse
+from services.common.app.contracts import TogglePayload
 from services.common.app.faults import FaultState
 from services.common.app.faults import ensure_upstream_success
 from services.common.app.logging_utils import EventType
@@ -23,11 +26,39 @@ faults = FaultState()
 metrics = MetricsRegistry(SERVICE_NAME)
 logger = configure_logger(SERVICE_NAME)
 attach_common_routes(app, SERVICE_NAME, faults, metrics)
+_auth_error_enabled = False
+_lock = threading.Lock()
+
+
+def _auth_error_state() -> bool:
+    with _lock:
+        return _auth_error_enabled
+
+
+@app.post("/faults/auth-error")
+async def set_auth_error(payload: TogglePayload) -> dict[str, bool]:
+    global _auth_error_enabled
+    with _lock:
+        _auth_error_enabled = payload.enabled
+    return {"auth_error_enabled": _auth_error_enabled}
 
 
 @app.get("/auth/validate/{key}")
 async def validate_access(key: str, request: Request) -> dict[str, str | bool]:
     trace_id = request.state.trace_id
+    if _auth_error_state():
+        log_event(
+            logger,
+            service=SERVICE_NAME,
+            trace_id=trace_id,
+            event_type=EventType.ERROR,
+            message="authentication failed",
+            path=f"/auth/validate/{key}",
+            method="GET",
+            error="auth error fault enabled",
+            level=40,
+        )
+        raise HTTPException(status_code=503, detail="authentication unavailable")
     log_event(
         logger,
         service=SERVICE_NAME,
@@ -43,6 +74,19 @@ async def validate_access(key: str, request: Request) -> dict[str, str | bool]:
 @app.get("/auth/items/{key}", response_model=DataResponse)
 async def authorize_and_fetch(key: str, request: Request) -> DataResponse:
     trace_id = request.state.trace_id
+    if _auth_error_state():
+        log_event(
+            logger,
+            service=SERVICE_NAME,
+            trace_id=trace_id,
+            event_type=EventType.ERROR,
+            message="authorization failed",
+            path=f"/auth/items/{key}",
+            method="GET",
+            error="auth error fault enabled",
+            level=40,
+        )
+        raise HTTPException(status_code=503, detail="authentication unavailable")
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             response = await client.get(

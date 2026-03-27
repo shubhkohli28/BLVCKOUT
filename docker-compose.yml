@@ -15,7 +15,6 @@ services:
     environment:
       SERVICE_NAME: database-service
       SERVICE_PORT: 8002
-      PAYMENT_SERVICE_URL: http://payment-service:8008
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
@@ -77,6 +76,7 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:8009
       EVENT_PROCESSOR_SERVICE_URL: http://event-processor-service:8003
       RCA_SERVICE_URL: http://rca-service:8005
+      SYNTHETIC_GENERATOR_SERVICE_URL: http://synthetic-generator-service:8004
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
@@ -149,6 +149,7 @@ services:
       SERVICE_NAME: payment-service
       SERVICE_PORT: 8008
       NOTIFICATION_SERVICE_URL: http://notification-service:8009
+      DATABASE_SERVICE_URL: http://database-service:8002
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
@@ -186,9 +187,25 @@ services:
       REMEDIATION_TOPIC: remediation_triggers_topic
       REMEDIATION_RESULTS_TOPIC: remediation_results_topic
       CACHE_SERVICE_URL: http://cache-service:8001
+      SYNTHETIC_GENERATOR_URL: http://synthetic-generator-service:8004
       REMEDIATION_COOLDOWN_SECONDS: 5
     ports:
       - "8006:8006"
     depends_on:
       - redis
       - cache-service
+
+  prometheus:
+    image: prom/prometheus
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - api-service
+      - cache-service
+      - database-service
+      - event-processor-service
+      - rca-service
+      - remediation-service

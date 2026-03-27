@@ -19,6 +19,7 @@ from services.common.app.runtime import lifespan
 
 SERVICE_NAME = get_env("SERVICE_NAME", "payment-service")
 NOTIFICATION_SERVICE_URL = get_env("NOTIFICATION_SERVICE_URL", "http://localhost:8009")
+DATABASE_SERVICE_URL = get_env("DATABASE_SERVICE_URL", "http://localhost:8002")
 
 app = FastAPI(title=SERVICE_NAME, lifespan=lifespan)
 faults = FaultState()
@@ -44,6 +45,11 @@ async def set_payment_error(payload: TogglePayload) -> dict[str, bool]:
 
 @app.get("/payments/process/{key}")
 async def process_payment(key: str, request: Request) -> dict[str, str | bool]:
+    return await purchase_payment(key, request)
+
+
+@app.get("/payments/purchase/{key}")
+async def purchase_payment(key: str, request: Request) -> dict[str, str | bool]:
     trace_id = request.state.trace_id
     if _payment_error_state():
         log_event(
@@ -52,7 +58,7 @@ async def process_payment(key: str, request: Request) -> dict[str, str | bool]:
             trace_id=trace_id,
             event_type=EventType.ERROR,
             message="payment processing failed",
-            path=f"/payments/process/{key}",
+            path=f"/payments/purchase/{key}",
             method="GET",
             error="payment error fault enabled",
             level=40,
@@ -61,8 +67,9 @@ async def process_payment(key: str, request: Request) -> dict[str, str | bool]:
 
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
-            response = await client.post(
-                f"{NOTIFICATION_SERVICE_URL}/notifications/send/{key}",
+            response = await client.put(
+                f"{DATABASE_SERVICE_URL}/db/purchase:{key}",
+                json={"value": "completed"},
                 headers={TRACE_ID_HEADER: trace_id},
             )
     except httpx.RequestError as exc:
@@ -71,23 +78,23 @@ async def process_payment(key: str, request: Request) -> dict[str, str | bool]:
             service=SERVICE_NAME,
             trace_id=trace_id,
             event_type=EventType.ERROR,
-            message="notification request failed from payment",
-            path=f"/payments/process/{key}",
+            message="database request failed from payment",
+            path=f"/payments/purchase/{key}",
             method="GET",
             error=str(exc),
             level=40,
         )
-        raise HTTPException(status_code=502, detail="notification service unavailable") from exc
+        raise HTTPException(status_code=502, detail="database service unavailable") from exc
 
-    ensure_upstream_success(response.status_code, "notification service unavailable")
+    ensure_upstream_success(response.status_code, "database service unavailable")
     log_event(
         logger,
         service=SERVICE_NAME,
         trace_id=trace_id,
         event_type=EventType.RESPONSE_SENT,
         message="payment processed",
-        path=f"/payments/process/{key}",
+        path=f"/payments/purchase/{key}",
         method="GET",
         status_code=200,
     )
-    return {"service": SERVICE_NAME, "key": key, "payment_processed": True}
+    return {"service": SERVICE_NAME, "key": key, "payment_processed": True, "transaction_state": "persisted"}

@@ -93,3 +93,23 @@ class MetricsRegistry:
             }
         )
         return snapshot
+
+
+def render_prometheus_metrics(
+    service_name: str,
+    samples: list[tuple[str, str, str, float | int | bool | None]],
+) -> str:
+    lines: list[str] = []
+    seen: set[str] = set()
+
+    for metric_name, help_text, metric_type, value in samples:
+        if value is None:
+            continue
+        if metric_name not in seen:
+            lines.append(f"# HELP {metric_name} {help_text}")
+            lines.append(f"# TYPE {metric_name} {metric_type}")
+            seen.add(metric_name)
+        numeric_value = int(value) if isinstance(value, bool) else value
+        lines.append(f'{metric_name}{{service="{service_name}"}} {numeric_value}')
+
+    return "\n".join(lines) + "\n"

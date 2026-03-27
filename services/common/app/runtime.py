@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from fastapi.responses import PlainTextResponse
 
 from services.common.app.contracts import FaultLatencyPayload
 from services.common.app.contracts import FaultMemoryLeakPayload
@@ -15,6 +16,7 @@ from services.common.app.logging_utils import configure_logger
 from services.common.app.logging_utils import EventType
 from services.common.app.logging_utils import log_event
 from services.common.app.metrics import MetricsRegistry
+from services.common.app.metrics import render_prometheus_metrics
 
 TRACE_ID_HEADER = "x-trace-id"
 
@@ -106,6 +108,24 @@ def attach_common_routes(app: FastAPI, service_name: str, faults: FaultState, me
     async def get_metrics(request: Request) -> MetricsSnapshot:
         trace_id = getattr(request.state, "trace_id", None)
         return MetricsSnapshot(**metrics.snapshot(trace_id=trace_id))
+
+    if service_name != "api-service":
+        @app.get("/export/prometheus", response_class=PlainTextResponse)
+        async def export_prometheus() -> PlainTextResponse:
+            snapshot = metrics.snapshot()
+            body = render_prometheus_metrics(
+                service_name,
+                [
+                    ("service_up", "Service availability state", "gauge", 1),
+                    ("service_requests_total", "Total HTTP requests handled", "counter", snapshot["request_count"]),
+                    ("service_errors_total", "Total HTTP error responses handled", "counter", snapshot["error_count"]),
+                    ("service_error_rate", "HTTP error rate", "gauge", snapshot["error_rate"]),
+                    ("service_avg_latency_ms", "Average HTTP request latency in milliseconds", "gauge", snapshot["avg_latency_ms"]),
+                    ("service_p95_latency_ms", "P95 HTTP request latency in milliseconds", "gauge", snapshot["p95_latency_ms"]),
+                    ("service_uptime_seconds", "Service uptime in seconds", "gauge", snapshot["uptime_seconds"]),
+                ],
+            )
+            return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
 
     @app.get("/faults")
     async def get_faults() -> dict[str, int | bool]:

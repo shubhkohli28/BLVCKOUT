@@ -11,10 +11,12 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi import Query
+from fastapi.responses import PlainTextResponse
 
 from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
 from services.common.app.logging_utils import utc_timestamp_ms
+from services.common.app.metrics import render_prometheus_metrics
 from services.common.app.plain_logging import get_plain_logger
 from services.common.app.online_stats import OnlineStats, ExponentialMovingAverage
 
@@ -30,6 +32,15 @@ ORDERING_BUFFER_SECONDS = float(get_env("ORDERING_BUFFER_SECONDS", "0.1"))
 PROCESS_BATCH_SIZE = int(get_env("PROCESS_BATCH_SIZE", "64"))
 QUEUE_MAXSIZE = int(get_env("QUEUE_MAXSIZE", "4096"))
 LATENCY_TREND_THRESHOLD_MS = float(get_env("LATENCY_TREND_THRESHOLD_MS", "80"))
+
+SERVICE_DEPENDENCY_GRAPH: dict[str, list[str]] = {
+    "api-service": ["auth-service", "cache-service", "payment-service", "notification-service"],
+    "auth-service": [],
+    "cache-service": ["database-service"],
+    "database-service": [],
+    "payment-service": ["database-service"],
+    "notification-service": [],
+}
 
 
 def parse_timestamp_to_epoch(timestamp: str | None) -> float:
@@ -534,6 +545,7 @@ async def service_health() -> dict[str, Any]:
     return {
         "updated_at": utc_timestamp_ms(),
         "services": processor.health_states(),
+        "dependency_graph": SERVICE_DEPENDENCY_GRAPH,
     }
 
 
@@ -558,3 +570,54 @@ async def debug_processing_latency() -> dict[str, Any]:
 @app.get("/debug/pipeline-health")
 async def debug_pipeline_health() -> dict[str, Any]:
     return processor.pipeline_health()
+
+
+@app.get("/export/prometheus", response_class=PlainTextResponse)
+async def export_prometheus() -> PlainTextResponse:
+    latency = processor.debug_processing_latency()
+    health = processor.pipeline_health()
+    body = render_prometheus_metrics(
+        SERVICE_NAME,
+        [
+            ("service_up", "Service availability state", "gauge", 1),
+            (
+                "event_processor_avg_processing_latency_ms",
+                "Average event processing latency in milliseconds",
+                "gauge",
+                latency["avg_processing_latency_ms"],
+            ),
+            (
+                "event_processor_p95_processing_latency_ms",
+                "P95 event processing latency in milliseconds",
+                "gauge",
+                latency["p95_processing_latency_ms"],
+            ),
+            (
+                "event_processor_max_processing_latency_ms",
+                "Maximum event processing latency in milliseconds",
+                "gauge",
+                latency["max_processing_latency_ms"],
+            ),
+            (
+                "event_processor_over_1s_total",
+                "Events processed over one second latency",
+                "counter",
+                latency["over_1s_count"],
+            ),
+            (
+                "event_processor_within_target",
+                "Whether processing latency is currently within target",
+                "gauge",
+                latency["within_target"],
+            ),
+            (
+                "event_processor_events_processed_total",
+                "Total processed events",
+                "counter",
+                health["events_processed"],
+            ),
+            ("event_processor_producer_active", "Producer activity state", "gauge", health["producer_active"]),
+            ("event_processor_consumer_active", "Consumer activity state", "gauge", health["consumer_active"]),
+        ],
+    )
+    return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")

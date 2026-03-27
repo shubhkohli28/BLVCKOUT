@@ -64,6 +64,13 @@ logger = configure_logger(SERVICE_NAME)
 publisher = get_stream_publisher(logger)
 stream_backend = get_stream_backend()
 attach_common_routes(app, SERVICE_NAME, faults, metrics)
+SERVICE_URLS = {
+    "auth-service": AUTH_SERVICE_URL,
+    "cache-service": CACHE_SERVICE_URL,
+    "database-service": DATABASE_SERVICE_URL,
+    "payment-service": PAYMENT_SERVICE_URL,
+    "notification-service": NOTIFICATION_SERVICE_URL,
+}
 
 
 async def _proxy_json(method: str, url: str, **kwargs) -> JSONResponse:
@@ -228,6 +235,188 @@ def _trace_view_payload(trace_id: str, events: list[dict]) -> dict:
         "path": path,
         "timestamps": timestamps,
     }
+
+
+async def _request_json(
+    *,
+    method: str,
+    url: str,
+    trace_id: str,
+    json_payload: dict | None = None,
+    timeout: float = 3.0,
+) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.request(
+                method,
+                url,
+                json=json_payload,
+                headers={TRACE_ID_HEADER: trace_id},
+            )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"upstream unavailable: {url}") from exc
+
+    if response.status_code >= 500:
+        raise HTTPException(status_code=502, detail=f"upstream failed: {url}")
+    if response.status_code >= 400:
+        raise HTTPException(status_code=response.status_code, detail=response.text or f"request failed: {url}")
+
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=f"invalid upstream response: {url}") from exc
+
+
+async def _set_service_fault(service: str, failure_type: str) -> dict[str, Any] | None:
+    base_url = SERVICE_URLS.get(service)
+    if not base_url:
+        return None
+
+    if failure_type == "latency":
+        if service == "notification-service":
+            endpoint = f"{base_url}/faults/notification-delay"
+            payload = {"extra_latency_ms": 1500}
+        else:
+            endpoint = f"{base_url}/faults/latency"
+            payload = {"extra_latency_ms": 1500}
+    elif failure_type == "error":
+        endpoint_map = {
+            "auth-service": "/faults/auth-error",
+            "cache-service": "/faults/cache-error",
+            "database-service": "/faults/database-error",
+            "payment-service": "/faults/payment-error",
+            "notification-service": "/faults/notification-drop",
+        }
+        endpoint_suffix = endpoint_map.get(service)
+        if not endpoint_suffix:
+            return None
+        endpoint = f"{base_url}{endpoint_suffix}"
+        payload = {"enabled": True}
+    else:
+        return None
+
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            response = await client.post(endpoint, json=payload)
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"failed to configure service fault for {service}") from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=f"failed to configure service fault for {service}")
+    return response.json()
+
+
+async def _clear_service_fault(service: str, failure_type: str) -> None:
+    base_url = SERVICE_URLS.get(service)
+    if not base_url:
+        return
+
+    if failure_type == "latency":
+        if service == "notification-service":
+            endpoint = f"{base_url}/faults/notification-delay"
+            payload = {"extra_latency_ms": 0}
+        else:
+            endpoint = f"{base_url}/faults/reset"
+            payload = None
+    elif failure_type == "error":
+        endpoint_map = {
+            "auth-service": ("/faults/auth-error", {"enabled": False}),
+            "cache-service": ("/faults/cache-error", {"enabled": False}),
+            "database-service": ("/faults/database-error", {"enabled": False}),
+            "payment-service": ("/faults/payment-error", {"enabled": False}),
+            "notification-service": ("/faults/notification-drop", {"enabled": False}),
+        }
+        endpoint_suffix, payload = endpoint_map.get(service, ("", None))
+        if not endpoint_suffix:
+            return
+        endpoint = f"{base_url}{endpoint_suffix}"
+    else:
+        return
+
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            if payload is None:
+                await client.post(endpoint)
+            else:
+                await client.post(endpoint, json=payload)
+    except httpx.RequestError:
+        return
+
+
+async def _clear_fault_after_delay(service: str, failure_type: str, duration: int) -> None:
+    await asyncio.sleep(duration)
+    await _clear_service_fault(service, failure_type)
+
+
+@app.get("/")
+async def root() -> dict[str, str]:
+    return {"service": SERVICE_NAME, "status": "ok", "entrypoint": "api"}
+
+
+@app.get("/data", response_model=DataResponse)
+async def get_data(
+    request: Request,
+    key: str = Query(default="alpha", min_length=1),
+) -> DataResponse:
+    trace_id = request.state.trace_id
+    payload = await _request_json(
+        method="GET",
+        url=f"{CACHE_SERVICE_URL}/cache/{key}",
+        trace_id=trace_id,
+    )
+    return DataResponse(
+        key=payload["key"],
+        value=payload["value"],
+        source=payload["source"],
+        served_by=SERVICE_NAME,
+        cache_hit=payload.get("cache_hit"),
+    )
+
+
+@app.get("/login")
+async def login(
+    request: Request,
+    user: str = Query(default="user:123", min_length=1),
+) -> dict[str, Any]:
+    trace_id = request.state.trace_id
+    auth_payload = await _request_json(
+        method="GET",
+        url=f"{AUTH_SERVICE_URL}/auth/validate/{user}",
+        trace_id=trace_id,
+    )
+    return {
+        "service": SERVICE_NAME,
+        "user": user,
+        "authenticated": auth_payload.get("authorized", False),
+        "auth_service": auth_payload.get("service"),
+    }
+
+
+@app.get("/purchase")
+async def purchase(
+    request: Request,
+    order_id: str = Query(default="order-default", min_length=1),
+) -> dict[str, Any]:
+    trace_id = request.state.trace_id
+    payload = await _request_json(
+        method="GET",
+        url=f"{PAYMENT_SERVICE_URL}/payments/purchase/{order_id}",
+        trace_id=trace_id,
+    )
+    return {"service": SERVICE_NAME, **payload}
+
+
+@app.get("/notify")
+async def notify(
+    request: Request,
+    message_id: str = Query(default="notification-default", min_length=1),
+) -> dict[str, Any]:
+    trace_id = request.state.trace_id
+    payload = await _request_json(
+        method="POST",
+        url=f"{NOTIFICATION_SERVICE_URL}/notifications/send/{message_id}",
+        trace_id=trace_id,
+    )
+    return {"service": SERVICE_NAME, **payload}
 
 
 @app.get("/items/{key}", response_model=DataResponse)
@@ -505,6 +694,11 @@ async def proxy_incidents() -> JSONResponse:
     return await _proxy_json("GET", f"{RCA_SERVICE_URL}/incidents")
 
 
+@app.get("/incidents/{incident_id}")
+async def proxy_incident_by_id(incident_id: str) -> JSONResponse:
+    return await _proxy_json("GET", f"{RCA_SERVICE_URL}/incidents/{incident_id}")
+
+
 @app.get("/debug/latency")
 async def proxy_debug_latency() -> JSONResponse:
     return await _proxy_json("GET", f"{RCA_SERVICE_URL}/debug/latency")
@@ -513,4 +707,31 @@ async def proxy_debug_latency() -> JSONResponse:
 @app.post("/inject")
 async def proxy_inject(request: Request) -> JSONResponse:
     payload = await request.json()
-    return await _proxy_json("POST", f"{SYNTHETIC_GENERATOR_SERVICE_URL}/inject", json=payload)
+    service = payload.get("service")
+    failure_type = payload.get("type")
+    duration = int(payload.get("duration", 10))
+
+    if service not in SERVICE_URLS:
+        raise HTTPException(status_code=400, detail=f"unsupported service: {service}")
+    if failure_type not in {"latency", "error", "crash"}:
+        raise HTTPException(status_code=400, detail=f"unsupported failure type: {failure_type}")
+
+    service_fault_response = None
+    if failure_type in {"latency", "error"}:
+        service_fault_response = await _set_service_fault(service, failure_type)
+        asyncio.create_task(_clear_fault_after_delay(service, failure_type, duration))
+
+    synthetic_payload = {
+        **payload,
+        "type": "crash" if failure_type == "crash" else failure_type,
+        "duration": duration,
+    }
+    synthetic_response = await _proxy_json("POST", f"{SYNTHETIC_GENERATOR_SERVICE_URL}/inject", json=synthetic_payload)
+    synthetic_body = json.loads(synthetic_response.body.decode())
+    return JSONResponse(
+        status_code=synthetic_response.status_code,
+        content={
+            **synthetic_body,
+            "service_fault": service_fault_response,
+        },
+    )

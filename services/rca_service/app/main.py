@@ -8,10 +8,12 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import PlainTextResponse
 
 from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
 from services.common.app.logging_utils import utc_timestamp_ms
+from services.common.app.metrics import render_prometheus_metrics
 from services.common.app.plain_logging import get_plain_logger
 
 SERVICE_NAME = get_env("SERVICE_NAME", "rca-service")
@@ -31,19 +33,19 @@ INCIDENT_INDEX_KEY = "incidents:list"
 CONFIDENCE_THRESHOLD = float(get_env("CONFIDENCE_THRESHOLD", "0.6"))
 
 DEPENDENCY_GRAPH: dict[str, list[str]] = {
-    "api-service": ["auth-service"],
-    "auth-service": ["cache-service"],
+    "api-service": ["auth-service", "cache-service", "payment-service", "notification-service"],
+    "auth-service": [],
     "cache-service": ["database-service"],
-    "database-service": ["payment-service"],
-    "payment-service": ["notification-service"],
+    "database-service": [],
+    "payment-service": ["database-service"],
     "notification-service": [],
 }
 
 DEPENDENTS_GRAPH: dict[str, list[str]] = {
-    "notification-service": ["payment-service"],
-    "payment-service": ["database-service"],
-    "database-service": ["cache-service"],
-    "cache-service": ["auth-service"],
+    "notification-service": ["api-service"],
+    "payment-service": ["api-service"],
+    "database-service": ["cache-service", "payment-service"],
+    "cache-service": ["api-service"],
     "auth-service": ["api-service"],
     "api-service": [],
 }
@@ -424,12 +426,18 @@ class RcaEngine:
                 missing_impact=missing_impact,
                 valid=valid,
             )
+            direct_failure_bonus = self._direct_failure_bonus(
+                service,
+                first_event,
+                affected_services,
+            )
 
             raw_score = (
                 0.3 * temporal_consistency
                 + 0.3 * dependency_match
                 + 0.3 * signal_strength
                 + noise_penalty
+                + direct_failure_bonus
             )
             confidence = round(max(0.0, min(1.0, raw_score)), 2)
             reasoning = self._reasoning(
@@ -453,7 +461,7 @@ class RcaEngine:
                     signal_strength=round(signal_strength, 2),
                     noise_penalty=round(noise_penalty, 2),
                     impact_match=round(impact_match_score, 2),
-                    repeated_pattern_bonus=round(repeated_patterns, 2),
+                    repeated_pattern_bonus=round(repeated_patterns + direct_failure_bonus, 2),
                     affected_services=affected_services,
                     missing_impact=missing_impact,
                     independent_failures=independent_failures,
@@ -531,6 +539,10 @@ class RcaEngine:
         return max(0.0, 1.0 - 0.5 * conflicts)
 
     def _dependency_consistency(self, service: str, first_event: dict[str, Any], events: list[dict[str, Any]]) -> float:
+        if service == "api-service" and (
+            first_event.get("status") == "FAILED" or first_event.get("event_type") == "ERROR"
+        ):
+            return 1.0
         upstream = [
             event
             for event in events
@@ -539,6 +551,22 @@ class RcaEngine:
             and event["_event_epoch"] < first_event["_event_epoch"]
         ]
         return 1.0 if not upstream else 0.35
+
+    def _direct_failure_bonus(
+        self,
+        service: str,
+        first_event: dict[str, Any],
+        affected_services: list[str],
+    ) -> float:
+        if service != "api-service":
+            return 0.0
+        if affected_services:
+            return 0.0
+        if first_event.get("status") == "FAILED" or first_event.get("event_type") == "ERROR":
+            return 0.16
+        if first_event.get("status") == "DEGRADED":
+            return 0.08
+        return 0.0
 
     def _signal_strength(
         self,
@@ -1316,3 +1344,32 @@ async def incident_by_id(incident_id: str) -> dict[str, Any]:
 @app.get("/debug/latency")
 async def debug_latency() -> dict[str, Any]:
     return engine.debug_latency()
+
+
+@app.get("/export/prometheus", response_class=PlainTextResponse)
+async def export_prometheus() -> PlainTextResponse:
+    latency = engine.debug_latency()
+    body = render_prometheus_metrics(
+        SERVICE_NAME,
+        [
+            ("service_up", "Service availability state", "gauge", 1),
+            ("rca_latency_samples", "Number of recorded RCA latency samples", "gauge", latency["samples"]),
+            ("rca_avg_latency_ms", "Average RCA total pipeline latency in milliseconds", "gauge", latency["avg_latency_ms"]),
+            ("rca_p95_latency_ms", "P95 RCA total pipeline latency in milliseconds", "gauge", latency["p95_latency_ms"]),
+            (
+                "rca_last_pipeline_time_ms",
+                "Most recent RCA total pipeline latency in milliseconds",
+                "gauge",
+                latency["last_pipeline_time_ms"],
+            ),
+            (
+                "rca_last_detection_to_rca_time_ms",
+                "Most recent anomaly detection to RCA computation latency in milliseconds",
+                "gauge",
+                latency["last_detection_to_rca_time_ms"],
+            ),
+            ("rca_active_incidents", "Currently active incidents", "gauge", latency["active_incidents"]),
+            ("rca_within_sla", "Whether all tracked incidents are within SLA", "gauge", latency["within_15s"]),
+        ],
+    )
+    return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")

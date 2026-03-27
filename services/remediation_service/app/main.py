@@ -6,10 +6,12 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 
 from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
 from services.common.app.logging_utils import utc_timestamp_ms
+from services.common.app.metrics import render_prometheus_metrics
 from services.common.app.plain_logging import get_plain_logger
 
 SERVICE_NAME = get_env("SERVICE_NAME", "remediation-service")
@@ -96,8 +98,12 @@ class RemediationEngine:
             return ("restart_database", "database-service")
         if primary_root_cause == "cache-service":
             return ("clear_cache", "cache-service")
-        
-        # Generic remediation for other services to support the closed-loop demo
+        if primary_root_cause == "auth-service":
+            return ("restart_auth", "auth-service")
+        if primary_root_cause == "payment-service":
+            return ("restart_payment", "payment-service")
+        if primary_root_cause == "notification-service":
+            return ("retry_queue", "notification-service")
         return (f"remediate_{primary_root_cause.replace('-', '_')}", primary_root_cause)
 
     def _execute_action(
@@ -120,6 +126,12 @@ class RemediationEngine:
             elif action_name == "restart_database":
                 time.sleep(0.05)
                 details["simulation"] = "restart_db() invoked"
+            elif action_name == "restart_auth":
+                details["simulation"] = "restart_auth() invoked"
+            elif action_name == "restart_payment":
+                details["simulation"] = "restart_payment() invoked"
+            elif action_name == "retry_queue":
+                details["simulation"] = "retry_notification_queue() invoked"
             else:
                 details["simulation"] = f"Action {action_name} executed"
             
@@ -162,6 +174,12 @@ class RemediationEngine:
             if status == "CONFIDENT" and confidence is not None:
                 return "Cache errors and latency degradation detected"
             return "Cache instability detected by RCA"
+        if service_name == "auth-service":
+            return "Authentication failures detected across login traffic"
+        if service_name == "payment-service":
+            return "Payment transaction instability detected"
+        if service_name == "notification-service":
+            return "Notification delivery failures detected"
         return "Service instability detected by RCA"
 
     def _expected_recovery(self, service_name: str) -> str:
@@ -169,6 +187,12 @@ class RemediationEngine:
             return "Cache and API performance should stabilize"
         if service_name == "cache-service":
             return "Cache hit rate should recover and API latency should improve"
+        if service_name == "auth-service":
+            return "Login traffic should recover once authentication stabilizes"
+        if service_name == "payment-service":
+            return "Purchase flow should stabilize after payment recovery"
+        if service_name == "notification-service":
+            return "Notification delivery backlog should clear after retries"
         return "Dependent services should stabilize if the remediation succeeds"
 
     def _store_result(self, result: dict[str, Any]) -> None:
@@ -212,3 +236,23 @@ async def health() -> dict[str, str]:
 @app.get("/remediation/latest")
 async def remediation_latest() -> dict[str, Any]:
     return engine.latest()
+
+
+@app.get("/export/prometheus", response_class=PlainTextResponse)
+async def export_prometheus() -> PlainTextResponse:
+    latest = engine.latest()
+    status_value = {
+        "idle": 0,
+        "success": 1,
+        "cooldown_skipped": 0,
+        "failed": -1,
+    }.get(str(latest.get("status", "idle")).lower(), 0)
+    body = render_prometheus_metrics(
+        SERVICE_NAME,
+        [
+            ("service_up", "Service availability state", "gauge", 1),
+            ("remediation_latest_status", "Latest remediation status encoded as numeric state", "gauge", status_value),
+            ("remediation_cooldown_applied", "Whether the latest remediation was blocked by cooldown", "gauge", latest.get("cooldown_applied", False)),
+        ],
+    )
+    return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")

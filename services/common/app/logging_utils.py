@@ -83,11 +83,12 @@ def log_event(
         "metrics": metrics,
         "extra": extra,
     }
+    reserved_keys = set(logging.makeLogRecord({}).__dict__.keys()) | {"message", "asctime"}
     logger.log(
         level,
         message,
         extra={
-            **payload,
+            key: value for key, value in payload.items() if key not in reserved_keys
         },
     )
     get_stream_publisher(logger).publish_log(payload)

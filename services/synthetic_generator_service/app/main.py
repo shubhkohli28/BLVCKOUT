@@ -21,6 +21,8 @@ TARGET_EVENTS_PER_SECOND = 80
 SYNTHETIC_GENERATOR_ENABLED = get_env("SYNTHETIC_GENERATOR_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 AUTO_CHAOS_ENABLED = get_env("AUTO_CHAOS_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 AUTO_CHAOS_INTERVAL = float(get_env("AUTO_CHAOS_INTERVAL", "20"))
+AUTO_CHAOS_DURATION = int(get_env("AUTO_CHAOS_DURATION", "12"))
+ACTIVE_FAILURE_SELECTION_PROBABILITY = float(get_env("ACTIVE_FAILURE_SELECTION_PROBABILITY", "0.35"))
 SERVICES = [
     "api-service",
     "auth-service",
@@ -30,7 +32,7 @@ SERVICES = [
     "notification-service",
 ]
 EVENT_TYPES = ["REQUEST_RECEIVED", "CACHE_HIT", "CACHE_MISS", "DB_QUERY", "RESPONSE_SENT"]
-FAILURE_TYPES = {"latency", "error", "down"}
+FAILURE_TYPES = {"latency", "error", "down", "crash"}
 
 
 class InjectRequest(BaseModel):
@@ -68,9 +70,11 @@ class SyntheticEventGenerator:
         self.logger.info(f"Starting Auto-Chaos thread with interval {AUTO_CHAOS_INTERVAL}s")
         while self._running:
             time.sleep(AUTO_CHAOS_INTERVAL)
-            service = random.choice(SERVICES)
+            active_failures = set(self._active_failures())
+            available_services = [service for service in SERVICES if service not in active_failures] or list(SERVICES)
+            service = random.choice(available_services)
             ftype = random.choice(list(FAILURE_TYPES))
-            duration = 30
+            duration = AUTO_CHAOS_DURATION
             self.logger.info(f"[Auto-Chaos] Injecting {ftype} failure into {service}")
             self.inject_failure(service, ftype, duration)
 
@@ -112,7 +116,7 @@ class SyntheticEventGenerator:
                 status = "FAILED"
                 latency = random.uniform(400, 1000)
                 error_rate = max(error_rate, random.uniform(0.7, 1.0))
-            elif failure_type == "down":
+            elif failure_type in {"down", "crash"}:
                 event_type = "ERROR"
                 status = "FAILED"
                 latency = random.uniform(1500, 2500)
@@ -132,7 +136,7 @@ class SyntheticEventGenerator:
 
     def _pick_service(self) -> str:
         active_failures = self._active_failures()
-        if active_failures and random.random() < 0.75:
+        if active_failures and random.random() < ACTIVE_FAILURE_SELECTION_PROBABILITY:
             return random.choice(active_failures)
         return random.choice(SERVICES)
 
@@ -163,9 +167,11 @@ class SyntheticEventGenerator:
         if failure_type not in FAILURE_TYPES:
             raise ValueError(f"Unsupported failure type '{failure_type}'")
 
+        stored_failure_type = "down" if failure_type == "crash" else failure_type
+
         end_time = time.time() + duration
         state = {
-            "type": failure_type,
+            "type": stored_failure_type,
             "end_time": end_time,
         }
         with self._lock:
@@ -175,6 +181,7 @@ class SyntheticEventGenerator:
             "service": service,
             "type": failure_type,
             "duration": duration,
+            "end_time_epoch_ms": int(end_time * 1000),
         }
 
     def clear_failure(self, service: str) -> bool:

@@ -1,3 +1,5 @@
+import threading
+
 import httpx
 from fastapi import FastAPI
 from fastapi import HTTPException
@@ -6,6 +8,7 @@ from fastapi import Request
 from services.common.app.config import get_env
 from services.common.app.contracts import CacheWritePayload
 from services.common.app.contracts import DataResponse
+from services.common.app.contracts import TogglePayload
 from services.common.app.faults import FaultState
 from services.common.app.logging_utils import configure_logger
 from services.common.app.logging_utils import EventType
@@ -25,11 +28,39 @@ logger = configure_logger(SERVICE_NAME)
 attach_common_routes(app, SERVICE_NAME, faults, metrics)
 
 CACHE: dict[str, str] = {}
+_cache_error_enabled = False
+_lock = threading.Lock()
+
+
+def _cache_error_state() -> bool:
+    with _lock:
+        return _cache_error_enabled
+
+
+@app.post("/faults/cache-error")
+async def set_cache_error(payload: TogglePayload) -> dict[str, bool]:
+    global _cache_error_enabled
+    with _lock:
+        _cache_error_enabled = payload.enabled
+    return {"cache_error_enabled": _cache_error_enabled}
 
 
 @app.get("/cache/{key}", response_model=DataResponse)
 async def get_cached_value(key: str, request: Request) -> DataResponse:
     trace_id = request.state.trace_id
+    if _cache_error_state():
+        log_event(
+            logger,
+            service=SERVICE_NAME,
+            trace_id=trace_id,
+            event_type=EventType.ERROR,
+            message="cache access failed",
+            path=f"/cache/{key}",
+            method="GET",
+            error="cache error fault enabled",
+            level=40,
+        )
+        raise HTTPException(status_code=503, detail="cache service unavailable")
     if key in CACHE:
         log_event(
             logger,
@@ -81,6 +112,8 @@ async def get_cached_value(key: str, request: Request) -> DataResponse:
 
 @app.put("/cache/{key}", response_model=DataResponse)
 async def put_cached_value(key: str, payload: CacheWritePayload) -> DataResponse:
+    if _cache_error_state():
+        raise HTTPException(status_code=503, detail="cache service unavailable")
     CACHE[key] = payload.value
     return DataResponse(key=key, value=payload.value, source=payload.source, cache_hit=True)
 
