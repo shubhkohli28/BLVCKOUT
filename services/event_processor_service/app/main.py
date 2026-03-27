@@ -83,7 +83,8 @@ class EventProcessor:
             )
         )
         self._lock = threading.Lock()
-        self._stream_offsets = {LOGS_TOPIC: "0-0", METRICS_TOPIC: "0-0"}
+        initial_offset = "$" if self.backend.backend_name == "redis" else "0-0"
+        self._stream_offsets = {LOGS_TOPIC: initial_offset, METRICS_TOPIC: initial_offset}
         self._ingest_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=QUEUE_MAXSIZE)
         self._rate_samples: deque[float] = deque()
         self._processing_latencies_ms: deque[float] = deque(maxlen=500)

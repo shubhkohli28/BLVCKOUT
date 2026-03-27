@@ -639,7 +639,19 @@
     </div>
 
     <script>
-      const CONTROL_API_BASE = "http://127.0.0.1:8000";
+      function resolveApiBase() {
+        const { protocol, hostname, port, origin } = window.location;
+        const localHosts = new Set(["127.0.0.1", "localhost"]);
+        if (protocol === "file:") {
+          return "http://127.0.0.1:8000";
+        }
+        if (localHosts.has(hostname) && port && port !== "8000") {
+          return `${window.location.protocol}//${hostname}:8000`;
+        }
+        return origin;
+      }
+
+      const CONTROL_API_BASE = resolveApiBase();
       const API_BASE = CONTROL_API_BASE;
       const TRACE_API_BASE = CONTROL_API_BASE;
       const INJECT_URL = `${CONTROL_API_BASE}/inject`;
@@ -653,6 +665,7 @@
         timeline: null,
         incidents: null,
         latency: null,
+        liveEvents: null,
         trace: null,
         selectedIncident: null,
         explainMode: false,
@@ -662,6 +675,7 @@
           timeline: false,
           incidents: false,
           latency: false,
+          liveEvents: false,
           trace: false,
         },
       };
@@ -708,17 +722,40 @@
         const lastPipelineTime = Number(payload?.last_pipeline_time_ms || 0);
         const lastDetectionToRca = Number(payload?.last_detection_to_rca_time_ms || 0);
         const activeIncidents = Number(payload?.active_incidents || 0);
+        const liveEvents = Array.isArray(state.liveEvents?.events) ? state.liveEvents.events : [];
+        const liveLatencies = liveEvents
+          .map((event) => Number(event?.latency || 0))
+          .filter((value) => Number.isFinite(value) && value > 0);
+        const liveAvgLatency = liveLatencies.length
+          ? liveLatencies.reduce((sum, value) => sum + value, 0) / liveLatencies.length
+          : 0;
+        const latestServiceLatency = liveLatencies.length ? liveLatencies[0] : 0;
         const hasCompletedPipelineHistory = samples > 0 && (avgLatency > 0 || lastPipelineTime > 0);
         const usingDetectionFallback = !hasCompletedPipelineHistory && lastDetectionToRca > 0;
-        const displayAvg = hasCompletedPipelineHistory ? avgLatency : usingDetectionFallback ? lastDetectionToRca : 0;
-        const displayLast = lastPipelineTime > 0 ? lastPipelineTime : usingDetectionFallback ? lastDetectionToRca : 0;
+        const usingLiveFallback = !hasCompletedPipelineHistory && !usingDetectionFallback && liveEvents.length > 0;
+        const displayAvg = hasCompletedPipelineHistory
+          ? avgLatency
+          : usingDetectionFallback
+            ? lastDetectionToRca
+            : usingLiveFallback
+              ? liveAvgLatency
+              : 0;
+        const displayLast = lastPipelineTime > 0
+          ? lastPipelineTime
+          : usingDetectionFallback
+            ? lastDetectionToRca
+            : usingLiveFallback
+              ? latestServiceLatency
+              : 0;
         const utilizationMs = displayLast || displayAvg;
         const effectiveWithin15s = utilizationMs > 0 ? utilizationMs <= 15000 : Boolean(payload?.within_15s);
         const note = hasCompletedPipelineHistory
           ? `${samples} completed incident timing${samples === 1 ? "" : "s"} in the current history.`
           : activeIncidents > 0 && usingDetectionFallback
             ? `${activeIncidents} active incident${activeIncidents === 1 ? "" : "s"} in flight. Showing detection to RCA timing until remediation completes.`
-            : "Waiting for completed incident timings.";
+            : usingLiveFallback
+              ? `Showing live normalized-event latency from ${liveEvents.length} recent pipeline event${liveEvents.length === 1 ? "" : "s"}.`
+              : "Waiting for completed incident timings.";
 
         return {
           samples,
@@ -727,8 +764,34 @@
           effectiveWithin15s,
           utilizationMs,
           usingDetectionFallback,
+          usingLiveFallback,
           note,
         };
+      }
+
+      function getLiveEvents() {
+        return Array.isArray(state.liveEvents?.events) ? state.liveEvents.events : [];
+      }
+
+      function getLiveAnomalies() {
+        return getLiveEvents().filter((event) => String(event?.status || "OK") !== "OK");
+      }
+
+      function getFallbackRootCauseLabel() {
+        const anomalies = getLiveAnomalies();
+        if (!anomalies.length) {
+          return null;
+        }
+
+        const scored = new Map();
+        anomalies.forEach((event) => {
+          const service = event?.service || "unknown";
+          const severity = event?.status === "FAILED" ? 3 : event?.status === "DEGRADED" ? 2 : 1;
+          scored.set(service, (scored.get(service) || 0) + severity);
+        });
+
+        const [service] = [...scored.entries()].sort((a, b) => b[1] - a[1])[0] || [];
+        return service || anomalies[0]?.service || null;
       }
 
       function formatMlSignals(summary) {
@@ -1191,12 +1254,21 @@
 
       function renderRCA() {
         const rca = getDisplayedRCA();
+        const fallbackRootService = getFallbackRootCauseLabel();
         const rootCause = Array.isArray(rca.primary_root_cause) && rca.primary_root_cause.length
           ? rca.primary_root_cause.map(serviceLabel).join(", ")
+          : fallbackRootService
+            ? `${serviceLabel(fallbackRootService)} (live anomaly)`
           : hasDisplayError("rca")
             ? "Failed to load data"
             : "Waiting for events...";
-        const alternatives = Array.isArray(rca.alternative_causes) ? rca.alternative_causes : [];
+        const alternatives = Array.isArray(rca.alternative_causes) && rca.alternative_causes.length
+          ? rca.alternative_causes
+          : getLiveAnomalies()
+              .map((event) => event.service)
+              .filter(Boolean)
+              .filter((service, index, list) => list.indexOf(service) === index && service !== fallbackRootService)
+              .slice(0, 4);
         const confidenceBadge = document.getElementById("rca-confidence-badge");
         const confidenceBar = document.getElementById("rca-confidence-bar");
         const confidence = Number(rca.confidence || 0);
@@ -1213,6 +1285,8 @@
             ? "Failed to load data"
             : rca.status === "SUPPRESSED"
               ? `${rca.reason || "Low confidence"}${rca.confidence ? ` (${formatPercent(rca.confidence)} below 60%)` : ""}`
+            : !hasRootCause && fallbackRootService
+              ? "Live anomalies are flowing through the backend. RCA has not formed a confident causal chain yet, so the dashboard is showing the strongest current service signal."
             : rca.confidence_explanation || "Waiting for events..."
         );
 
@@ -1290,6 +1364,33 @@
         setText("timeline-window", `Window: ${payload.window_seconds || "--"}s`);
 
         if (!items.length) {
+          const anomalies = getLiveAnomalies().slice(0, 12);
+          if (anomalies.length) {
+            container.innerHTML = anomalies
+              .map((item) => `
+                <div class="group relative rounded-2xl border border-white/10 bg-panelSoft p-4 pl-8 transition duration-200 hover:scale-[1.01] hover:border-white/20 hover:bg-white/[0.06]">
+                  <div class="absolute bottom-0 left-3 top-0 w-px bg-white/10"></div>
+                  <span class="absolute left-[7px] top-5 h-3 w-3 rounded-full ${item.status === "FAILED" ? "bg-red-400 shadow-[0_0_14px_rgba(248,113,113,0.8)]" : "bg-yellow-400 shadow-[0_0_14px_rgba(250,204,21,0.8)]"}"></span>
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <h3 class="text-base font-semibold text-white">${escapeHtml(serviceLabel(item.service))}</h3>
+                        <span class="rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-[0.18em] ${item.status === "FAILED" ? "border-red-400/30 bg-red-400/10 text-red-300" : "border-amber-400/30 bg-amber-400/10 text-amber-300"}">
+                          LIVE
+                        </span>
+                      </div>
+                      <p class="mt-2 text-sm leading-6 text-slate-300">${escapeHtml(`${item.event_type || "EVENT"} • ${item.status || "UNKNOWN"} • ${formatMs(item.latency || 0)}`)}</p>
+                    </div>
+                    <div class="shrink-0 text-right">
+                      <p class="text-xs uppercase tracking-[0.24em] text-slate-500">${escapeHtml(item.status || "UNKNOWN")}</p>
+                      <p class="mt-2 text-sm text-slate-300">${escapeHtml(item.timestamp || "--")}</p>
+                    </div>
+                  </div>
+                </div>
+              `)
+              .join("");
+            return;
+          }
           container.innerHTML =
             hasDisplayError("timeline")
               ? '<div class="rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-400">Failed to load data</div>'
@@ -1343,6 +1444,27 @@
         }
 
         if (!incidents.length) {
+          const anomalies = getLiveAnomalies().slice(0, 5);
+          if (anomalies.length) {
+            setText("incident-count", `${anomalies.length} live`);
+            container.innerHTML = anomalies
+              .map(
+                (event, index) => `
+                  <div class="w-full rounded-2xl border border-white/10 bg-panelSoft p-4 text-left transition duration-200 hover:border-amber-300/30 hover:bg-white/[0.06]">
+                    <div class="flex items-start justify-between gap-3">
+                      <div>
+                        <p class="text-xs uppercase tracking-[0.24em] text-slate-500">Live Signal ${index + 1}</p>
+                        <p class="mt-2 text-sm font-medium text-slate-200">[${escapeHtml(formatClock(event.timestamp))}] ${escapeHtml(serviceLabel(event.service))}</p>
+                        <p class="mt-2 text-xs text-slate-400">${escapeHtml(`${event.event_type || "EVENT"} • ${formatMs(event.latency || 0)} • trace ${event.trace_id || "n/a"}`)}</p>
+                      </div>
+                      ${getStatusBadgeMarkup(event.status || "UNKNOWN", true)}
+                    </div>
+                  </div>
+                `
+              )
+              .join("");
+            return;
+          }
           container.innerHTML =
             hasDataError("incidents")
               ? '<div class="rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-400">Failed to load data</div>'
@@ -1603,6 +1725,18 @@
         }
       }
 
+      async function fetchLiveEvents() {
+        try {
+          const data = await fetchJSON(`${API_BASE}/normalized-events?seconds=5`);
+          state.liveEvents = data;
+          state.errors.liveEvents = false;
+        } catch (err) {
+          console.error("Fetch error:", err);
+          state.liveEvents = null;
+          state.errors.liveEvents = true;
+        }
+      }
+
       async function fetchTrace(traceId) {
         if (!traceId) {
           state.trace = null;
@@ -1623,7 +1757,7 @@
       }
 
       async function refreshData() {
-        await Promise.all([fetchRCA(), fetchTimeline(), fetchIncidents(), fetchLatency()]);
+        await Promise.all([fetchRCA(), fetchTimeline(), fetchIncidents(), fetchLatency(), fetchLiveEvents()]);
         renderAll();
       }
 

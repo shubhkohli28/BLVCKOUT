@@ -19,6 +19,21 @@ from services.common.app.metrics import MetricsRegistry
 from services.common.app.metrics import render_prometheus_metrics
 
 TRACE_ID_HEADER = "x-trace-id"
+QUIET_PATHS = {
+    "/",
+    "/dashboard",
+    "/health",
+    "/metrics",
+    "/rca/latest",
+    "/rca/timeline",
+    "/incidents",
+    "/debug/latency",
+    "/normalized-events",
+    "/trace/view",
+    "/export/prometheus",
+    "/export/loki",
+    "/export/jaeger",
+}
 
 
 def attach_common_routes(app: FastAPI, service_name: str, faults: FaultState, metrics: MetricsRegistry) -> None:
@@ -31,17 +46,19 @@ def attach_common_routes(app: FastAPI, service_name: str, faults: FaultState, me
         start = time.perf_counter()
         success = False
         response = None
+        quiet_request = service_name == "api-service" and request.method == "GET" and request.url.path in QUIET_PATHS
         faults.apply_latency()
         faults.tick_memory_leak()
-        log_event(
-            logger,
-            service=service_name,
-            trace_id=trace_id,
-            event_type=EventType.REQUEST_RECEIVED,
-            message="request received",
-            path=request.url.path,
-            method=request.method,
-        )
+        if not quiet_request:
+            log_event(
+                logger,
+                service=service_name,
+                trace_id=trace_id,
+                event_type=EventType.REQUEST_RECEIVED,
+                message="request received",
+                path=request.url.path,
+                method=request.method,
+            )
         try:
             response = await call_next(request)
             success = response.status_code < 400
@@ -72,7 +89,7 @@ def attach_common_routes(app: FastAPI, service_name: str, faults: FaultState, me
             if response is not None:
                 latency_ms = round((time.perf_counter() - start) * 1000, 2)
                 metrics.record(latency_ms, success=success)
-                metric_snapshot = metrics.emit_snapshot(trace_id=trace_id)
+                metric_snapshot = metrics.snapshot(trace_id=trace_id) if quiet_request else metrics.emit_snapshot(trace_id=trace_id)
                 if response.status_code >= 400:
                     log_event(
                         logger,
@@ -87,18 +104,19 @@ def attach_common_routes(app: FastAPI, service_name: str, faults: FaultState, me
                         metrics=metric_snapshot,
                         level=40,
                     )
-                log_event(
-                    logger,
-                    service=service_name,
-                    trace_id=trace_id,
-                    event_type=EventType.RESPONSE_SENT,
-                    message="response sent",
-                    path=request.url.path,
-                    method=request.method,
-                    status_code=response.status_code,
-                    latency=latency_ms,
-                    metrics=metric_snapshot,
-                )
+                if not quiet_request:
+                    log_event(
+                        logger,
+                        service=service_name,
+                        trace_id=trace_id,
+                        event_type=EventType.RESPONSE_SENT,
+                        message="response sent",
+                        path=request.url.path,
+                        method=request.method,
+                        status_code=response.status_code,
+                        latency=latency_ms,
+                        metrics=metric_snapshot,
+                    )
 
     @app.get("/health", response_model=ServiceHealth)
     async def health() -> ServiceHealth:

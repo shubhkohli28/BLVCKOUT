@@ -1,12 +1,15 @@
 import asyncio
 import json
 from datetime import datetime
+from pathlib import Path
+from typing import Any
 import httpx
 from fastapi import FastAPI
 from fastapi import HTTPException
 from fastapi import Query
 from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
 from fastapi.responses import PlainTextResponse
 
@@ -64,6 +67,8 @@ logger = configure_logger(SERVICE_NAME)
 publisher = get_stream_publisher(logger)
 stream_backend = get_stream_backend()
 attach_common_routes(app, SERVICE_NAME, faults, metrics)
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+INDEX_HTML_PATH = PROJECT_ROOT / "index.html"
 SERVICE_URLS = {
     "auth-service": AUTH_SERVICE_URL,
     "cache-service": CACHE_SERVICE_URL,
@@ -298,10 +303,20 @@ async def _set_service_fault(service: str, failure_type: str) -> dict[str, Any] 
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             response = await client.post(endpoint, json=payload)
-    except httpx.RequestError as exc:
-        raise HTTPException(status_code=502, detail=f"failed to configure service fault for {service}") from exc
+    except httpx.RequestError:
+        return {
+            "status": "unavailable",
+            "service": service,
+            "failure_type": failure_type,
+            "detail": "direct service fault endpoint unreachable; synthetic fallback still active",
+        }
     if response.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"failed to configure service fault for {service}")
+        return {
+            "status": "unavailable",
+            "service": service,
+            "failure_type": failure_type,
+            "detail": "direct service fault endpoint rejected request; synthetic fallback still active",
+        }
     return response.json()
 
 
@@ -347,9 +362,14 @@ async def _clear_fault_after_delay(service: str, failure_type: str, duration: in
     await _clear_service_fault(service, failure_type)
 
 
-@app.get("/")
-async def root() -> dict[str, str]:
-    return {"service": SERVICE_NAME, "status": "ok", "entrypoint": "api"}
+@app.get("/", response_class=FileResponse)
+async def root() -> FileResponse:
+    return FileResponse(INDEX_HTML_PATH)
+
+
+@app.get("/dashboard", response_class=FileResponse)
+async def dashboard() -> FileResponse:
+    return FileResponse(INDEX_HTML_PATH)
 
 
 @app.get("/data", response_model=DataResponse)
@@ -687,6 +707,11 @@ async def proxy_latest_rca() -> JSONResponse:
 @app.get("/rca/timeline")
 async def proxy_rca_timeline() -> JSONResponse:
     return await _proxy_json("GET", f"{RCA_SERVICE_URL}/rca/timeline")
+
+
+@app.get("/normalized-events")
+async def proxy_normalized_events(seconds: int = Query(default=5, ge=1, le=30)) -> JSONResponse:
+    return await _proxy_json("GET", f"{EVENT_PROCESSOR_SERVICE_URL}/normalized-events", params={"seconds": seconds})
 
 
 @app.get("/incidents")

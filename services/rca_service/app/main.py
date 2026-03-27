@@ -128,10 +128,11 @@ class RcaEngine:
             "propagation_delay_seconds": PROPAGATION_DELAY_SECONDS,
         }
         self._lock = threading.Lock()
+        initial_offset = "$" if self.backend.backend_name == "redis" else "0-0"
         self._offsets = {
-            NORMALIZED_TOPIC: "0-0",
-            HEALTH_TOPIC: "0-0",
-            REMEDIATION_RESULTS_TOPIC: "0-0",
+            NORMALIZED_TOPIC: initial_offset,
+            HEALTH_TOPIC: initial_offset,
+            REMEDIATION_RESULTS_TOPIC: initial_offset,
         }
         self._thread = threading.Thread(target=self._consume_loop, daemon=True)
         self._thread.start()
