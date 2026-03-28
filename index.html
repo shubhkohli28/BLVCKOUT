@@ -227,6 +227,153 @@
         border-color: rgba(74, 222, 128, 0.28);
       }
     </style>
+    <style>
+      .dashboard-container .dashboard-collapsible-body:not(.hidden) {
+        content-visibility: auto;
+      }
+      .dashboard-container .incident-focus-card {
+        border-color: rgba(255, 255, 255, 0.1);
+      }
+      .dashboard-container .incident-focus-card .incident-focus-label {
+        letter-spacing: 0.14em;
+        line-height: 1.35;
+      }
+      .dashboard-container #summary-incident {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.9375rem;
+        font-weight: 600;
+      }
+      @media (min-width: 640px) {
+        .dashboard-container #summary-incident {
+          font-size: 1.0625rem;
+        }
+      }
+      .dashboard-container .dashboard-collapsible-toggle {
+        flex-shrink: 0;
+      }
+
+      .dashboard-container .dashboard-incident-history {
+        border-color: rgba(59, 130, 246, 0.18);
+        background: linear-gradient(165deg, rgba(15, 23, 42, 0.92) 0%, rgba(15, 23, 42, 0.78) 100%);
+      }
+      .dashboard-container .dashboard-incident-history .dashboard-incident-list-wrap {
+        max-height: min(22rem, 52vh);
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        padding-right: 2px;
+      }
+      .dashboard-container .dashboard-incident-item {
+        border-radius: 0.75rem;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.02);
+        transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+      }
+      .dashboard-container .dashboard-incident-item:hover {
+        border-color: rgba(251, 191, 36, 0.22);
+        background: rgba(255, 255, 255, 0.04);
+        box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.06);
+      }
+      .dashboard-container .dashboard-incident-item.is-selected {
+        border-color: rgba(251, 191, 36, 0.35);
+        background: rgba(251, 191, 36, 0.06);
+      }
+      .dashboard-container .dashboard-incident-item .dashboard-incident-status {
+        display: inline-block;
+        max-width: 6.75rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: middle;
+        font-size: 0.625rem;
+        letter-spacing: 0.1em;
+        padding: 0.2rem 0.45rem;
+        line-height: 1.2;
+      }
+      .dashboard-container .dashboard-side-panel {
+        border-color: rgba(255, 255, 255, 0.09);
+        background: rgba(15, 23, 42, 0.88);
+      }
+      .dashboard-container .dashboard-side-panel--latency {
+        border-color: rgba(52, 211, 153, 0.16);
+      }
+      .dashboard-container .dashboard-side-panel--control {
+        border-color: rgba(251, 191, 36, 0.18);
+      }
+      .dashboard-container .dashboard-panel-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem 1rem;
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.5rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .dashboard-container .dashboard-panel-header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+      }
+      .dashboard-container .dashboard-collapsed-hint {
+        margin: 0 0 0.25rem;
+        font-size: 0.6875rem;
+        line-height: 1.45;
+        letter-spacing: 0.02em;
+        color: rgba(148, 163, 184, 0.85);
+      }
+      .dashboard-container .dashboard-section-expanded .dashboard-collapsed-hint {
+        display: none;
+      }
+      .dashboard-container .dashboard-chip {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 0.35rem 0.65rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.04);
+        color: rgba(226, 232, 240, 0.95);
+      }
+      .dashboard-container .dashboard-collapsible-toggle {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        padding: 0.4rem 0.75rem;
+        border-radius: 0.5rem;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.04);
+        color: rgba(226, 232, 240, 0.95);
+      }
+      .dashboard-container .dashboard-collapsible-toggle:hover {
+        border-color: rgba(251, 191, 36, 0.35);
+        color: rgb(254, 243, 199);
+      }
+      .dashboard-container .dashboard-incident-actions {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .dashboard-container .dashboard-incident-actions button {
+        flex: 1;
+        min-width: 0;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        padding: 0.5rem 0.65rem;
+        border-radius: 0.5rem;
+      }
+    </style>
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100">
     <div class="pointer-events-none fixed inset-0 overflow-hidden">
@@ -330,6 +477,7 @@
     </section>
 
     <div id="dashboard-shell" class="dashboard-shell is-hidden">
+    <div class="dashboard-container">
     <main class="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <header class="mb-5 flex flex-col gap-4 border-b border-white/10 pb-6 md:flex-row md:items-end md:justify-between">
         <div>
@@ -341,9 +489,6 @@
           </h1>
           <p class="mt-2 max-w-2xl text-sm font-medium text-amber-300">
             Real-time Root Cause Analysis + Automated Remediation
-          </p>
-          <p class="mt-2 max-w-2xl text-sm text-slate-400">
-            Lightweight control surface for incident detection, root cause analysis, and latency monitoring.
           </p>
         </div>
         <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 shadow-glow backdrop-blur">
@@ -360,12 +505,7 @@
         </div>
       </header>
 
-      <div class="mb-8 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-slate-400 animate-fadein">
-        <span class="h-2 w-2 rounded-full bg-emerald-400 animate-blink shadow-[0_0_14px_rgba(74,222,128,0.7)]"></span>
-        <span>System monitoring in real-time • Auto-refresh every 2s</span>
-      </div>
-
-      <section class="mb-8 grid gap-4 grid-cols-1 md:grid-cols-3">
+      <section class="mb-8 grid gap-4 grid-cols-1 md:grid-cols-2">
         <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
           <p class="text-xs uppercase tracking-[0.28em] text-slate-400">System State</p>
           <div class="mt-4 flex items-center justify-between">
@@ -376,12 +516,6 @@
         </article>
 
         <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
-          <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Active Incident</p>
-          <h2 id="summary-incident" class="mt-4 break-all text-lg font-semibold text-slate-100">None</h2>
-          <p id="summary-incident-note" class="mt-3 text-sm text-slate-400">No active incident detected.</p>
-        </article>
-
-        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-6 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin">
           <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Affected Services</p>
           <h2 id="summary-affected" class="mt-4 text-2xl font-semibold text-slate-100">0</h2>
           <p id="summary-services-list" class="mt-3 text-sm text-slate-400">No downstream impact.</p>
@@ -389,13 +523,22 @@
       </section>
 
       <section class="grid gap-6 lg:grid-cols-12">
-        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-5">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <p class="text-xs uppercase tracking-[0.28em] text-slate-400">RCA Panel</p>
-              <h2 class="mt-2 text-xl font-semibold text-white">Latest Root Cause</h2>
+        <article class="incident-focus-card dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-5">
+          <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div class="min-w-0 flex-1 pr-2">
+              <p class="incident-focus-label text-[11px] font-semibold uppercase text-slate-400">
+                Active incident &amp; root cause
+              </p>
+              <h2
+                id="summary-incident"
+                class="mt-2 leading-tight tracking-tight text-slate-100"
+                title=""
+              >
+                None
+              </h2>
+              <p id="summary-incident-note" class="mt-2 text-sm text-slate-400">No active incident detected.</p>
             </div>
-            <div class="flex flex-wrap items-center justify-end gap-2">
+            <div class="flex flex-shrink-0 flex-wrap items-start justify-end gap-2 pt-0.5 lg:max-w-[48%]">
               <button
                 id="explain-mode-toggle"
                 class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300 transition duration-200 hover:border-amber-300/40 hover:text-amber-200"
@@ -454,52 +597,66 @@
           </div>
         </article>
 
-        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-12">
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <section class="dashboard-collapsible dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-5 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-12">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Trace View</p>
-              <h2 class="mt-2 text-xl font-semibold text-white">Request Journey</h2>
-              <p class="mt-2 max-w-2xl text-sm text-slate-400">Inspect the propagated trace path across services using an existing <code class="rounded bg-white/5 px-1.5 py-0.5 text-slate-200">trace_id</code>.</p>
+              <h2 class="mt-1 text-lg font-semibold text-white">Request Journey</h2>
             </div>
-            <div class="flex w-full max-w-2xl flex-col gap-3 sm:flex-row">
-              <input
-                id="trace-input"
-                type="text"
-                placeholder="Enter trace_id"
-                class="w-full rounded-2xl border border-white/10 bg-panelSoft px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-amber-400/40 focus:ring-2 focus:ring-amber-400/10"
-              />
-              <button
-                id="trace-load"
-                class="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-200 transition duration-200 hover:border-amber-300/50 hover:bg-amber-500/20"
-              >
-                Load Trace
-              </button>
+            <button
+              type="button"
+              class="dashboard-collapsible-toggle rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/40 hover:text-amber-200"
+              aria-expanded="false"
+              data-collapsible-target="trace"
+            >
+              Expand
+            </button>
+          </div>
+          <div id="dashboard-trace-body" class="dashboard-collapsible-body mt-4 hidden">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <p class="max-w-2xl text-sm text-slate-400">
+                Inspect the propagated trace path using a <code class="rounded bg-white/5 px-1.5 py-0.5 text-slate-200">trace_id</code>.
+              </p>
+              <div class="flex w-full max-w-2xl flex-col gap-3 sm:flex-row lg:justify-end">
+                <input
+                  id="trace-input"
+                  type="text"
+                  placeholder="Enter trace_id"
+                  class="w-full rounded-2xl border border-white/10 bg-panelSoft px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-amber-400/40 focus:ring-2 focus:ring-amber-400/10"
+                />
+                <button
+                  id="trace-load"
+                  class="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-200 transition duration-200 hover:border-amber-300/50 hover:bg-amber-500/20"
+                >
+                  Load Trace
+                </button>
+              </div>
+            </div>
+
+            <div id="trace-status" class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+              Enter a trace ID to visualize the service chain.
+            </div>
+
+            <div id="trace-chain" class="mt-6 flex flex-wrap items-center gap-3">
+              <div class="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+                Trace nodes will appear here.
+              </div>
             </div>
           </div>
+        </section>
 
-          <div id="trace-status" class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
-            Enter a trace ID to visualize the service chain.
-          </div>
-
-          <div id="trace-chain" class="mt-6 flex flex-wrap items-center gap-3">
-            <div class="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
-              Trace nodes will appear here.
-            </div>
-          </div>
-        </article>
-
-        <article id="incident-history-card" class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
-          <div class="flex items-start justify-between gap-4">
+        <article id="incident-history-card" class="dashboard-widget dashboard-incident-history rounded-2xl border p-5 shadow-glow transition duration-200 lg:col-span-4">
+          <div class="flex items-start justify-between gap-3 border-b border-white/[0.06] pb-4">
             <div>
-              <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Incident History</p>
-              <h2 class="mt-2 text-xl font-semibold text-white">Recent Root Cause Analyses</h2>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-500">Incident History</p>
+              <h2 class="mt-1 text-base font-semibold tracking-tight text-white">Recent analyses</h2>
             </div>
-            <span id="incident-count" class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300">
+            <span id="incident-count" class="dashboard-chip tabular-nums shrink-0">
               0 total
             </span>
           </div>
 
-          <div id="incident-list" class="mt-6 space-y-3 transition-opacity duration-300">
+          <div id="incident-list" class="dashboard-incident-list-wrap mt-4 space-y-2 transition-opacity duration-300">
             <div class="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400 animate-pulse">
               Waiting for events...
             </div>
@@ -511,10 +668,11 @@
                 <p class="text-xs tracking-[0.24em] text-amber-300 sm:mt-1">📋 Incident Report</p>
                 <div class="flex items-center gap-2">
                   <button
+                    type="button"
                     id="detail-download-btn"
                     class="whitespace-nowrap rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-cyan-200 transition duration-200 hover:border-cyan-300/50 hover:bg-cyan-400/20"
                   >
-                    ⬇ Download Report
+                    Download
                   </button>
                   <span id="detail-status-badge" class="whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-slate-300">
                     LIVE
@@ -586,83 +744,110 @@
           </div>
         </article>
 
-        <article id="latency-card" class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
-          <div class="flex items-start justify-between gap-4">
+        <section id="latency-card" class="dashboard-collapsible dashboard-widget dashboard-side-panel dashboard-side-panel--latency rounded-2xl border p-5 shadow-glow transition duration-200 lg:col-span-4">
+          <div class="dashboard-panel-header">
             <div>
-              <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Latency Panel</p>
-              <h2 class="mt-2 text-xl font-semibold text-white">Pipeline Performance</h2>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-500">Latency Panel</p>
+              <h2 class="mt-1 text-base font-semibold tracking-tight text-white">Pipeline performance</h2>
             </div>
-            <span id="latency-indicator" class="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              HEALTHY
-            </span>
+            <div class="dashboard-panel-header-actions">
+              <span id="latency-indicator" class="dashboard-chip border-emerald-400/25 bg-emerald-500/10 text-emerald-300">
+                HEALTHY
+              </span>
+              <button
+                type="button"
+                class="dashboard-collapsible-toggle"
+                aria-expanded="false"
+                data-collapsible-target="latency"
+              >
+                Expand
+              </button>
+            </div>
           </div>
+          <p class="dashboard-collapsed-hint">Expand to view latency metrics and SLA utilization.</p>
 
-          <div class="mt-6 grid grid-cols-1 gap-3">
-            <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
-              <p id="latency-avg-label" class="text-xs uppercase tracking-[0.24em] text-slate-400">Avg Latency</p>
-              <p id="latency-avg" class="mt-2 text-2xl font-semibold text-white">0 ms</p>
+          <div id="dashboard-latency-body" class="dashboard-collapsible-body mt-3 hidden">
+            <div class="grid grid-cols-1 gap-3">
+              <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
+                <p id="latency-avg-label" class="text-xs uppercase tracking-[0.24em] text-slate-400">Avg Latency</p>
+                <p id="latency-avg" class="mt-2 text-2xl font-semibold text-white">0 ms</p>
+              </div>
+              <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
+                <p id="latency-last-label" class="text-xs uppercase tracking-[0.24em] text-slate-400">Last Pipeline Time</p>
+                <p id="latency-last" class="mt-2 text-2xl font-semibold text-white">0 ms</p>
+              </div>
+              <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
+                <p class="text-xs uppercase tracking-[0.24em] text-slate-400">Within 15s</p>
+                <p id="latency-within" class="mt-2 text-lg font-semibold text-emerald-300">Yes</p>
+              </div>
             </div>
-            <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
-              <p id="latency-last-label" class="text-xs uppercase tracking-[0.24em] text-slate-400">Last Pipeline Time</p>
-              <p id="latency-last" class="mt-2 text-2xl font-semibold text-white">0 ms</p>
-            </div>
-            <div class="rounded-2xl border border-white/10 bg-panelSoft p-4">
-              <p class="text-xs uppercase tracking-[0.24em] text-slate-400">Within 15s</p>
-              <p id="latency-within" class="mt-2 text-lg font-semibold text-emerald-300">Yes</p>
+            <div class="mt-5">
+              <div class="mb-2 flex items-center justify-between text-xs uppercase tracking-[0.24em] text-slate-500">
+                <span>SLA Utilization</span>
+                <span id="latency-progress-label">0%</span>
+              </div>
+              <div class="h-2 overflow-hidden rounded-full bg-white/5">
+                <div id="latency-progress-bar" class="h-full w-0 rounded-full bg-emerald-400 transition-all duration-300"></div>
+              </div>
+              <p id="latency-note" class="mt-3 text-xs leading-5 text-slate-400">
+                Waiting for completed incident timings.
+              </p>
             </div>
           </div>
-          <div class="mt-5">
-            <div class="mb-2 flex items-center justify-between text-xs uppercase tracking-[0.24em] text-slate-500">
-              <span>SLA Utilization</span>
-              <span id="latency-progress-label">0%</span>
-            </div>
-            <div class="h-2 overflow-hidden rounded-full bg-white/5">
-              <div id="latency-progress-bar" class="h-full w-0 rounded-full bg-emerald-400 transition-all duration-300"></div>
-            </div>
-            <p id="latency-note" class="mt-3 text-xs leading-5 text-slate-400">
-              Waiting for completed incident timings.
-            </p>
-          </div>
-        </article>
+        </section>
 
-        <article class="dashboard-widget rounded-3xl border border-white/10 bg-panel/90 p-7 shadow-glow transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4">
-          <div class="flex items-start justify-between gap-4">
+        <section class="dashboard-collapsible dashboard-widget dashboard-side-panel dashboard-side-panel--control rounded-2xl border p-5 shadow-glow transition duration-200 lg:col-span-4">
+          <div class="dashboard-panel-header">
             <div>
-              <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Control Panel</p>
-              <h2 class="mt-2 text-xl font-semibold text-white">Failure Injection</h2>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-500">Control Panel</p>
+              <h2 class="mt-1 text-base font-semibold tracking-tight text-white">Failure injection</h2>
             </div>
-            <span id="inject-status-chip" class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300">
-              Ready
-            </span>
-          </div>
-
-          <div class="mt-6 grid gap-3">
-            <button
-              id="inject-db"
-              class="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-200 transition duration-200 hover:border-red-300/50 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <span class="inline-flex items-center gap-2">
-                <span id="inject-db-spinner" class="hidden h-4 w-4 rounded-full border-2 border-red-200/20 border-t-red-200 animate-spin"></span>
-                <span id="inject-db-label">Inject DB Failure</span>
+            <div class="dashboard-panel-header-actions">
+              <span id="inject-status-chip" class="dashboard-chip text-slate-300">
+                Ready
               </span>
-            </button>
-            <button
-              id="inject-cache"
-              class="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-200 transition duration-200 hover:border-amber-300/50 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <span class="inline-flex items-center gap-2">
-                <span id="inject-cache-spinner" class="hidden h-4 w-4 rounded-full border-2 border-amber-200/20 border-t-amber-200 animate-spin"></span>
-                <span id="inject-cache-label">Inject Cache Failure</span>
-              </span>
-            </button>
+              <button
+                type="button"
+                class="dashboard-collapsible-toggle"
+                aria-expanded="false"
+                data-collapsible-target="control"
+              >
+                Expand
+              </button>
+            </div>
           </div>
+          <p class="dashboard-collapsed-hint">Expand to run controlled fault injections against services.</p>
 
-          <div id="inject-message" class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
-            Trigger a synthetic fault to observe propagation and RCA updates.
+          <div id="dashboard-control-body" class="dashboard-collapsible-body mt-3 hidden">
+            <div class="grid gap-3">
+              <button
+                id="inject-db"
+                class="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-200 transition duration-200 hover:border-red-300/50 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <span class="inline-flex items-center gap-2">
+                  <span id="inject-db-spinner" class="hidden h-4 w-4 rounded-full border-2 border-red-200/20 border-t-red-200 animate-spin"></span>
+                  <span id="inject-db-label">Inject DB Failure</span>
+                </span>
+              </button>
+              <button
+                id="inject-cache"
+                class="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-200 transition duration-200 hover:border-amber-300/50 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <span class="inline-flex items-center gap-2">
+                  <span id="inject-cache-spinner" class="hidden h-4 w-4 rounded-full border-2 border-amber-200/20 border-t-amber-200 animate-spin"></span>
+                  <span id="inject-cache-label">Inject Cache Failure</span>
+                </span>
+              </button>
+            </div>
+
+            <div id="inject-message" class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+              Trigger a synthetic fault to observe propagation and RCA updates.
+            </div>
           </div>
-        </article>
+        </section>
       </section>
     </main>
+    </div>
     </div>
 
     <script>
@@ -862,7 +1047,7 @@
         return hasDataError(key);
       }
 
-      function getStatusBadgeMarkup(status, compact = false) {
+      function getStatusBadgeMarkup(status, compact = false, extraClass = "") {
         const normalized = String(status || "UNKNOWN").toUpperCase();
         const classes =
           normalized === "SUPPRESSED"
@@ -872,7 +1057,8 @@
               : normalized === "FAILED" || normalized === "ERROR"
                 ? "border-red-400/20 bg-red-400/10 text-red-300"
                 : "border-yellow-400/20 bg-yellow-400/10 text-yellow-300";
-        return `<span class="rounded-full border px-${compact ? "2.5" : "3"} py-1 text-[10px] font-semibold tracking-[0.18em] ${classes}">${escapeHtml(normalized)}</span>`;
+        const pad = compact ? "px-2.5 py-0.5" : "px-3 py-1";
+        return `<span class="rounded-full border ${pad} text-[10px] font-semibold tracking-[0.18em] ${classes} ${extraClass}">${escapeHtml(normalized)}</span>`;
       }
 
       function renderExplainControls() {
@@ -898,16 +1084,41 @@
         return "🔵";
       }
 
+      function parseContentDispositionFilename(headerValue) {
+        if (!headerValue) {
+          return null;
+        }
+        const star = /filename\*=(?:UTF-8'')?([^;]+)/i.exec(headerValue);
+        if (star && star[1]) {
+          try {
+            return decodeURIComponent(star[1].trim().replace(/^"+|"+$/g, ""));
+          } catch {
+            return star[1].trim().replace(/^"+|"+$/g, "");
+          }
+        }
+        const plain = /filename="([^"]+)"/i.exec(headerValue) || /filename=([^;\s]+)/i.exec(headerValue);
+        if (plain && plain[1]) {
+          return plain[1].replace(/^"+|"+$/g, "");
+        }
+        return null;
+      }
+
       async function downloadIncidentReport(incidentId) {
-        if (!incidentId) return;
+        const id = incidentId != null ? String(incidentId).trim() : "";
+        if (!id || id === "Unknown") {
+          console.warn("downloadIncidentReport: missing or invalid incident id");
+          return;
+        }
         try {
-          const url = `${API_BASE}/incidents/${encodeURIComponent(incidentId)}/download`;
+          const url = `${API_BASE}/incidents/${encodeURIComponent(id)}/download`;
           const response = await fetch(url);
           if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+          const fromHeader = parseContentDispositionFilename(response.headers.get("Content-Disposition"));
+          const filename = fromHeader || `incident_report_${id}.pdf`;
           const blob = await response.blob();
           const a = document.createElement("a");
           a.href = URL.createObjectURL(blob);
-          a.download = `incident_report_${incidentId}.json`;
+          a.download = filename;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -1028,11 +1239,6 @@
           }
         }
 
-        // Download button
-        const downloadBtn = document.getElementById("detail-download-btn");
-        if (downloadBtn) {
-          downloadBtn.onclick = () => downloadIncidentReport(incidentId);
-        }
       }
 
       async function selectIncident(incidentId) {
@@ -1143,6 +1349,29 @@
         });
       }
 
+      function initDashboardCollapsibles() {
+        document.querySelectorAll(".dashboard-container .dashboard-collapsible-toggle").forEach((btn) => {
+          if (btn.dataset.collapsibleBound === "true") {
+            return;
+          }
+          btn.dataset.collapsibleBound = "true";
+          btn.addEventListener("click", () => {
+            const panel = btn.closest(".dashboard-collapsible");
+            const body = panel?.querySelector(".dashboard-collapsible-body");
+            if (!body) {
+              return;
+            }
+            body.classList.toggle("hidden");
+            const nowOpen = !body.classList.contains("hidden");
+            if (panel) {
+              panel.classList.toggle("dashboard-section-expanded", nowOpen);
+            }
+            btn.setAttribute("aria-expanded", String(nowOpen));
+            btn.textContent = nowOpen ? "Collapse" : "Expand";
+          });
+        });
+      }
+
       function initializeLandingExperience() {
         const revealNodes = document.querySelectorAll(".landing-copy, .story-card");
         const heroCopy = document.getElementById("landing-hero-copy");
@@ -1236,6 +1465,7 @@
           dashboardShell?.classList.add("is-visible");
           window.scrollTo({ top: 0, behavior: "smooth" });
           initializeWidgetHoverTracking();
+          initDashboardCollapsibles();
           startDashboardPolling();
         };
 
@@ -1341,7 +1571,12 @@
               ? `${serviceLabel(rootCause[0])} is currently the leading root cause.`
               : "An RCA signal exists, but confidence is still building."
         );
-        setText("summary-incident", rca.incident_id || "None");
+        const incidentIdEl = document.getElementById("summary-incident");
+        if (incidentIdEl) {
+          const idText = rca.incident_id || "None";
+          incidentIdEl.textContent = idText;
+          incidentIdEl.title = idText && idText !== "None" ? String(idText) : "";
+        }
         setText(
           "summary-incident-note",
           rca.evaluated_at ? `Evaluated at ${new Date(rca.evaluated_at).toLocaleTimeString()}` : "No active incident detected."
@@ -1554,15 +1789,17 @@
             setText("incident-count", `${anomalies.length} live`);
             container.innerHTML = anomalies
               .map(
-                (event, index) => `
-                  <div class="w-full rounded-2xl border border-white/10 bg-panelSoft p-4 text-left transition duration-200 hover:border-amber-300/30 hover:bg-white/[0.06]">
-                    <div class="flex items-start justify-between gap-3">
-                      <div>
-                        <p class="text-xs uppercase tracking-[0.24em] text-slate-500">Live Signal ${index + 1}</p>
-                        <p class="mt-2 text-sm font-medium text-slate-200">[${escapeHtml(formatClock(event.timestamp))}] ${escapeHtml(serviceLabel(event.service))}</p>
-                        <p class="mt-2 text-xs text-slate-400">${escapeHtml(`${event.event_type || "EVENT"} • ${formatMs(event.latency || 0)} • trace ${event.trace_id || "n/a"}`)}</p>
+                (event) => `
+                  <div class="dashboard-incident-item w-full p-3.5">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[11px] font-medium tabular-nums text-slate-500">${escapeHtml(formatClock(event.timestamp))}</span>
+                          ${getStatusBadgeMarkup(event.status || "UNKNOWN", true, "dashboard-incident-status shrink-0")}
+                        </div>
+                        <p class="mt-1.5 text-sm font-semibold leading-snug text-slate-100">${escapeHtml(serviceLabel(event.service))}</p>
+                        <p class="mt-1 text-xs text-slate-500">${escapeHtml(`${event.event_type || "EVENT"} • ${formatMs(event.latency || 0)} • trace ${event.trace_id || "n/a"}`)}</p>
                       </div>
-                      ${getStatusBadgeMarkup(event.status || "UNKNOWN", true)}
                     </div>
                   </div>
                 `
@@ -1584,32 +1821,34 @@
 
         container.innerHTML = incidents
           .map(
-            (incident, index) => `
+            (incident) => `
               <div
-                class="w-full rounded-2xl border ${state.selectedIncident?.incident_id === incident.incident_id ? "border-amber-400/30 bg-amber-400/10" : "border-white/10 bg-panelSoft"} p-4 text-left transition duration-200 hover:border-amber-300/30 hover:bg-white/[0.06]"
+                class="dashboard-incident-item w-full p-3.5 ${state.selectedIncident?.incident_id === incident.incident_id ? "is-selected" : ""}"
               >
-                <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs uppercase tracking-[0.24em] text-slate-500">${escapeHtml(getStatusIcon(resolvedStatusLabel(incident)))} Incident ${index + 1}</p>
-                    <p class="mt-2 text-sm font-medium text-slate-200">[${escapeHtml(formatClock(incident.timestamp))}] ${escapeHtml(serviceLabel(incident.root_cause))}</p>
-                    <p class="mt-1.5 text-xs text-slate-400 line-clamp-2">${escapeHtml(incident.outcome || "No outcome yet")}</p>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-medium tabular-nums text-slate-500">${escapeHtml(formatClock(incident.timestamp))}</span>
+                      ${getStatusBadgeMarkup(resolvedStatusLabel(incident), true, "dashboard-incident-status shrink-0")}
+                    </div>
+                    <p class="mt-1.5 text-sm font-semibold leading-snug text-slate-100">${escapeHtml(serviceLabel(incident.root_cause))}</p>
+                    <p class="mt-1 text-xs leading-snug text-slate-500 line-clamp-2">${escapeHtml(incident.outcome || "No outcome yet")}</p>
                   </div>
-                  ${getStatusBadgeMarkup(resolvedStatusLabel(incident), true)}
                 </div>
-                <div class="mt-3 flex gap-2">
+                <div class="dashboard-incident-actions">
                   <button
                     type="button"
                     data-incident-id="${escapeHtml(incident.incident_id || "")}"
-                    class="incident-view-btn rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-1.5 text-[11px] font-medium text-amber-200 transition duration-200 hover:border-amber-300/45 hover:bg-amber-400/20"
+                    class="incident-view-btn border border-white/10 bg-white/[0.04] text-slate-200 transition hover:border-amber-400/35 hover:bg-amber-500/10 hover:text-amber-100"
                   >
-                    🔍 View Details
+                    Details
                   </button>
                   <button
                     type="button"
                     data-download-id="${escapeHtml(incident.incident_id || "")}"
-                    class="incident-download-btn rounded-xl border border-cyan-400/25 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-medium text-cyan-200 transition duration-200 hover:border-cyan-300/45 hover:bg-cyan-400/20"
+                    class="incident-download-btn border border-white/10 bg-white/[0.04] text-slate-200 transition hover:border-cyan-400/35 hover:bg-cyan-500/10 hover:text-cyan-100"
                   >
-                    ⬇ Download Report
+                    Download
                   </button>
                 </div>
               </div>
@@ -1643,12 +1882,12 @@
         if (indicator) {
           setClasses(
             indicator,
-            `rounded-full border px-3 py-1 text-xs font-medium ${
+            `dashboard-chip ${
               hasDataError("latency")
-                ? "border-red-400/30 bg-red-400/10 text-red-300"
+                ? "border-red-400/35 bg-red-500/10 text-red-300"
                 : within
-                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
-                : "border-red-400/30 bg-red-400/10 text-red-300"
+                ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-300"
+                : "border-amber-400/35 bg-amber-500/10 text-amber-200"
             }`
           );
           indicator.textContent = hasDataError("latency") ? "ERROR" : within ? "HEALTHY" : "ATTENTION";
@@ -1680,12 +1919,12 @@
           note.className = `mt-3 text-xs leading-5 ${hasDataError("latency") ? "text-red-400" : "text-slate-400"}`;
         }
         if (card) {
-          card.className = `dashboard-widget rounded-3xl border bg-panel/90 p-7 transition duration-200 hover:scale-[1.01] animate-floatin lg:col-span-4 ${
+          card.className = `dashboard-collapsible dashboard-widget dashboard-side-panel dashboard-side-panel--latency rounded-2xl border p-5 shadow-glow transition duration-200 lg:col-span-4 ${
             hasDataError("latency")
-              ? "border-red-400/20 shadow-redglow"
+              ? "border-red-400/25 shadow-redglow"
               : within
-                ? "border-emerald-400/20 shadow-greenglow"
-                : "border-red-400/20 shadow-redglow"
+                ? "border-emerald-400/25 shadow-greenglow"
+                : "border-amber-400/25 shadow-[0_0_24px_rgba(245,158,11,0.12)]"
           }`;
         }
       }
@@ -1911,7 +2150,7 @@
         const message = document.getElementById("inject-message");
         setInjectionState(buttonId, spinnerId, labelId, true, idleLabel);
         if (chip) {
-          chip.className = "rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 text-xs font-medium text-yellow-300";
+          chip.className = "dashboard-chip border-amber-400/35 bg-amber-500/10 text-amber-200";
           chip.textContent = "Sending";
         }
         if (message) {
@@ -1940,7 +2179,7 @@
           }
           const result = await response.json();
           if (chip) {
-            chip.className = "rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300";
+            chip.className = "dashboard-chip border-emerald-400/25 bg-emerald-500/10 text-emerald-300";
             chip.textContent = "Injected";
           }
           if (message) {
@@ -1951,7 +2190,7 @@
         } catch (err) {
           console.error("Fetch error:", err);
           if (chip) {
-            chip.className = "rounded-full border border-red-400/30 bg-red-400/10 px-3 py-1 text-xs font-medium text-red-300";
+            chip.className = "dashboard-chip border-red-400/35 bg-red-500/10 text-red-300";
             chip.textContent = "Failed";
           }
           if (message) {
@@ -2024,6 +2263,21 @@
           }
           event.preventDefault();
           closeIncidentPopup();
+        }
+      });
+
+      document.getElementById("incident-detail-panel")?.addEventListener("click", (e) => {
+        const node = e.target;
+        const el = node.nodeType === 1 ? node : node.parentElement;
+        const btn = el && el.closest ? el.closest("#detail-download-btn") : null;
+        if (!btn) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        const id = state.selectedIncident?.incident_id;
+        if (id) {
+          downloadIncidentReport(id);
         }
       });
 

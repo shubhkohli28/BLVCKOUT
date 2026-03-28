@@ -1530,18 +1530,137 @@ async def incident_report(incident_id: str) -> dict[str, Any]:
     return report
 
 
+def _safe_pdf_text(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value).encode("latin-1", "replace").decode("latin-1")
+
+
+def build_incident_report_pdf_bytes(report: dict[str, Any]) -> bytes:
+    from fpdf import FPDF
+    from fpdf.enums import XPos, YPos
+
+    class IncidentPDF(FPDF):
+        def footer(self) -> None:
+            self.set_y(-12)
+            self.set_font("Helvetica", "I", 8)
+            self.set_text_color(80, 80, 80)
+            self.cell(0, 10, "AI Observability — Incident report", align="C")
+
+    pdf = IncidentPDF()
+    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 18)
+    pdf.set_text_color(20, 20, 20)
+    pdf.cell(0, 10, "Incident report", ln=True)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(60, 60, 60)
+    pdf.cell(0, 6, "Structured summary for operators and stakeholders", ln=True)
+    pdf.ln(6)
+
+    def section_title(title: str) -> None:
+        pdf.set_font("Helvetica", "B", 12)
+        pdf.set_text_color(25, 25, 25)
+        pdf.cell(0, 8, _safe_pdf_text(title), ln=True)
+        pdf.set_draw_color(200, 200, 200)
+        pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+        pdf.ln(3)
+        pdf.set_font("Helvetica", "", 11)
+        pdf.set_text_color(35, 35, 35)
+
+    def paragraph(text: str) -> None:
+        pdf.multi_cell(0, 6, _safe_pdf_text(text), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(1)
+
+    section_title("Summary")
+    paragraph(f"Incident ID: {report.get('incident_id', '')}")
+    ts = report.get("timestamp")
+    paragraph(f"Evaluated at: {ts if ts else 'Not recorded'}")
+    paragraph(f"Status: {report.get('status', '')}")
+    root_cause = report.get("root_cause")
+    paragraph(f"Primary root cause (service): {root_cause if root_cause else 'Not determined'}")
+    conf = report.get("confidence")
+    try:
+        c = float(conf)
+        paragraph(f"Confidence score: {c * 100:.1f}%")
+    except (TypeError, ValueError):
+        paragraph(f"Confidence score: {conf}")
+    paragraph(f"Outcome: {report.get('outcome', '')}")
+
+    ce = report.get("confidence_explanation")
+    if ce:
+        section_title("Confidence explanation")
+        paragraph(str(ce))
+
+    chain = report.get("causal_chain") or []
+    if chain:
+        section_title("Causal chain")
+        paragraph("Propagation path (upstream to downstream):")
+        paragraph("  " + " -> ".join(_safe_pdf_text(x) for x in chain))
+
+    reasoning = report.get("reasoning") or []
+    if reasoning:
+        section_title("Reasoning")
+        for i, r in enumerate(reasoning, 1):
+            paragraph(f"{i}. {_safe_pdf_text(r)}")
+
+    ml = report.get("ml_summary") or {}
+    section_title("ML anomaly signals")
+    try:
+        ls = float(ml.get("log_signal", 0) or 0)
+        ms = float(ml.get("metric_signal", 0) or 0)
+        tsig = float(ml.get("trace_signal", 0) or 0)
+        paragraph(f"Log signal strength: {ls * 100:.1f}%")
+        paragraph(f"Metric signal strength: {ms * 100:.1f}%")
+        paragraph(f"Trace signal strength: {tsig * 100:.1f}%")
+    except (TypeError, ValueError):
+        paragraph(_safe_pdf_text(str(ml)))
+
+    cb = report.get("confidence_breakdown") or {}
+    if cb:
+        section_title("Confidence breakdown")
+        for k, v in cb.items():
+            paragraph(f"{_safe_pdf_text(k)}: {_safe_pdf_text(v)}")
+
+    affected = report.get("affected_services") or []
+    if affected:
+        section_title("Affected services")
+        paragraph(", ".join(_safe_pdf_text(x) for x in affected))
+
+    if report.get("action_taken"):
+        section_title("Remediation action")
+        paragraph(str(report.get("action_taken")))
+
+    latent = report.get("latency_change") or {}
+    if latent.get("before") or latent.get("after"):
+        section_title("Pipeline timing")
+        paragraph(f"Event ingestion: {latent.get('before')}")
+        paragraph(f"Remediation triggered: {latent.get('after')}")
+
+    suggestions = report.get("prevention_suggestions") or []
+    if suggestions:
+        section_title("Prevention suggestions")
+        for i, s in enumerate(suggestions, 1):
+            paragraph(f"{i}. {_safe_pdf_text(s)}")
+
+    out = pdf.output()
+    return bytes(out)
+
+
 @app.get("/incidents/{incident_id}/download")
 async def incident_download(incident_id: str):
     report = engine.get_incident_report(incident_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Incident not found")
     from fastapi.responses import Response
-    content = json.dumps(report, indent=2, ensure_ascii=True)
+
+    pdf_bytes = build_incident_report_pdf_bytes(report)
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in incident_id)[:120]
     return Response(
-        content=content,
-        media_type="application/json",
+        content=pdf_bytes,
+        media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="incident_report_{incident_id}.json"',
+            "Content-Disposition": f'attachment; filename="incident_report_{safe_name}.pdf"',
         },
     )
 

@@ -736,11 +736,11 @@ async def proxy_incident_download(incident_id: str):
     from fastapi.responses import Response
     return Response(
         content=response.content,
-        media_type=response.headers.get("content-type", "application/json"),
+        media_type=response.headers.get("content-type", "application/pdf"),
         headers={
             "Content-Disposition": response.headers.get(
                 "content-disposition",
-                f'attachment; filename="incident_report_{incident_id}.json"',
+                f'attachment; filename="incident_report_{incident_id}.pdf"',
             ),
         },
     )
