@@ -34,6 +34,10 @@ Redis Streams are used as the streaming backbone for this milestone. The planned
 docker compose up --build
 ```
 
+## Deploy on Railway
+
+This app is **multiple containers** (plus Redis). Use **`RAILWAY.md`**, **`railway.toml`**, and **`env.railway.example`** to configure each Railway service and its variables.
+
 Disable the synthetic generator if you want to drive the pipeline only with external data:
 
 ```bash

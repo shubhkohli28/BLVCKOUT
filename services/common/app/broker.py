@@ -8,6 +8,7 @@ from typing import Any
 import redis
 
 from services.common.app.config import get_env
+from services.common.app.config import get_stream_url
 
 
 class InMemoryStreamBackend:
@@ -87,7 +88,7 @@ def get_stream_backend() -> RedisStreamBackend | InMemoryStreamBackend:
 
         force_memory = get_env("FORCE_INMEMORY_STREAM", "0") == "1"
         if not force_memory:
-            stream_url = get_env("STREAM_URL", "redis://localhost:6379/0")
+            stream_url = get_stream_url()
             for attempt in range(10):
                 try:
                     _backend = RedisStreamBackend(stream_url)

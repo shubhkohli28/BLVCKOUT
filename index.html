@@ -904,14 +904,34 @@
     </div>
 
     <script>
+      function hostBracketed(hostname) {
+        if (hostname.includes(":")) {
+          return `[${hostname}]`;
+        }
+        return hostname;
+      }
+
       function resolveApiBase() {
+        const params = new URLSearchParams(window.location.search);
+        const fromQuery = params.get("api");
+        if (fromQuery !== null) {
+          const trimmed = fromQuery.trim().replace(/\/+$/, "");
+          return trimmed || "";
+        }
+
         const { protocol, hostname, port, origin } = window.location;
-        const localHosts = new Set(["127.0.0.1", "localhost"]);
         if (protocol === "file:") {
           return "http://127.0.0.1:8000";
         }
-        if (localHosts.has(hostname) && port && port !== "8000") {
-          return `${window.location.protocol}//${hostname}:8000`;
+
+        const localHosts = new Set(["127.0.0.1", "localhost", "::1"]);
+        const p = port || "";
+        if (p === "8000") {
+          return "";
+        }
+        if (localHosts.has(hostname) && p && p !== "8000") {
+          const h = hostBracketed(hostname);
+          return `${protocol}//${h}:8000`;
         }
         return origin;
       }

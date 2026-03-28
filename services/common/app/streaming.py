@@ -5,6 +5,7 @@ import threading
 from typing import Any
 
 from services.common.app.config import get_env
+from services.common.app.config import get_stream_url
 from services.common.app.broker import get_stream_backend
 
 
@@ -69,5 +70,5 @@ _publisher: StreamPublisher | None = None
 def get_stream_publisher(logger: logging.Logger | None = None) -> StreamPublisher:
     global _publisher
     if _publisher is None:
-        _publisher = StreamPublisher(get_env("STREAM_URL", "redis://localhost:6379/0"), logger=logger)
+        _publisher = StreamPublisher(get_stream_url(), logger=logger)
     return _publisher
