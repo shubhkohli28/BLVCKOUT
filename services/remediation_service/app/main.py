@@ -18,6 +18,10 @@ SERVICE_NAME = get_env("SERVICE_NAME", "remediation-service")
 REMEDIATION_TOPIC = get_env("REMEDIATION_TOPIC", "remediation_triggers_topic")
 REMEDIATION_RESULTS_TOPIC = get_env("REMEDIATION_RESULTS_TOPIC", "remediation_results_topic")
 CACHE_SERVICE_URL = get_env("CACHE_SERVICE_URL", "http://localhost:8001")
+AUTH_SERVICE_URL = get_env("AUTH_SERVICE_URL", "http://localhost:8007")
+DATABASE_SERVICE_URL = get_env("DATABASE_SERVICE_URL", "http://localhost:8002")
+PAYMENT_SERVICE_URL = get_env("PAYMENT_SERVICE_URL", "http://localhost:8008")
+NOTIFICATION_SERVICE_URL = get_env("NOTIFICATION_SERVICE_URL", "http://localhost:8009")
 SYNTHETIC_GENERATOR_URL = get_env("SYNTHETIC_GENERATOR_URL", "http://localhost:8004")
 REMEDIATION_COOLDOWN_SECONDS = float(get_env("REMEDIATION_COOLDOWN_SECONDS", "2"))
 
@@ -120,20 +124,35 @@ class RemediationEngine:
         try:
             if action_name == "clear_cache":
                 with httpx.Client(timeout=2.0) as client:
+                    # 1. Clear actual cache data
                     response = client.post(f"{CACHE_SERVICE_URL}/internal/clear")
                     response.raise_for_status()
-                    details["response"] = response.json()
+                    details["cache_clear"] = response.json()
+                    # 2. Reset any injected faults
+                    reset_resp = client.post(f"{CACHE_SERVICE_URL}/faults/reset")
+                    details["fault_reset"] = reset_resp.json()
             elif action_name == "restart_database":
-                time.sleep(0.05)
-                details["simulation"] = "restart_db() invoked"
+                with httpx.Client(timeout=2.0) as client:
+                    response = client.post(f"{DATABASE_SERVICE_URL}/faults/reset")
+                    response.raise_for_status()
+                    details["fault_reset"] = response.json()
             elif action_name == "restart_auth":
-                details["simulation"] = "restart_auth() invoked"
+                with httpx.Client(timeout=2.0) as client:
+                    response = client.post(f"{AUTH_SERVICE_URL}/faults/reset")
+                    response.raise_for_status()
+                    details["fault_reset"] = response.json()
             elif action_name == "restart_payment":
-                details["simulation"] = "restart_payment() invoked"
+                with httpx.Client(timeout=2.0) as client:
+                    response = client.post(f"{PAYMENT_SERVICE_URL}/faults/reset")
+                    response.raise_for_status()
+                    details["fault_reset"] = response.json()
             elif action_name == "retry_queue":
-                details["simulation"] = "retry_notification_queue() invoked"
+                with httpx.Client(timeout=2.0) as client:
+                    response = client.post(f"{NOTIFICATION_SERVICE_URL}/faults/reset")
+                    response.raise_for_status()
+                    details["fault_reset"] = response.json()
             else:
-                details["simulation"] = f"Action {action_name} executed"
+                details["info"] = f"Action {action_name} has no defined reset API, but generator sync will follow"
             
             # Closed-loop: notify generator to stop the failure
             try:
