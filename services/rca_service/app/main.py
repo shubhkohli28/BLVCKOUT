@@ -481,7 +481,7 @@ class RcaEngine:
             if not service_events:
                 continue
             first_event = min(service_events, key=lambda item: item["_event_epoch"])
-            affected_services, missing_impact_candidates, causal_chain, impact_match_score, valid = self._propagation_assessment(service, events, first_event)
+            affected_services, missing_impact_candidates, causal_chain, impact_match_score, valid = self._propagation_assessment(service, events, first_event, trace_signals)
             temporal_consistency = self._temporal_consistency(service, first_event, events)
             dependency_match = self._dependency_consistency(service, first_event, events)
             signal_strength = self._signal_strength(service, first_event, events, health.get(service, {}), trace_signals.get(service, 0.0))
@@ -557,12 +557,16 @@ class RcaEngine:
         service: str,
         events: list[dict[str, Any]],
         first_event: dict[str, Any],
+        trace_signals: dict[str, float],
     ) -> tuple[list[str], list[str], list[str], float, bool]:
         root_epoch = first_event["_event_epoch"]
         expected = self._all_downstream(service)
         observed: list[str] = []
         missing: list[str] = []
-        chain = [service]
+        
+        # Build enriched chain with metrics (currently only showing names as per user request)
+        chain_nodes = [service]
+        
         for depth, downstream in enumerate(expected, start=1):
             downstream_events = [
                 event for event in events if event["service"] == downstream and event.get("status") in {"FAILED", "DEGRADED"}
@@ -573,16 +577,16 @@ class RcaEngine:
             first_downstream = min(downstream_events, key=lambda item: item["_event_epoch"])
             if root_epoch <= first_downstream["_event_epoch"] <= root_epoch + PROPAGATION_DELAY_SECONDS * depth:
                 observed.append(downstream)
-                chain.append(downstream)
+                chain_nodes.append(downstream)
             else:
                 missing.append(downstream)
 
         if not expected:
-            return observed, missing, [" -> ".join(chain)], 0.8, True
+            return observed, missing, [" -> ".join(chain_nodes)], 0.8, True
 
         match_score = len(observed) / len(expected)
         valid = len(observed) > 0
-        return observed, missing, [" -> ".join(chain)], round(match_score, 2), valid
+        return observed, missing, [" -> ".join(chain_nodes)], round(match_score, 2), valid
 
     def _all_downstream(self, service: str) -> list[str]:
         order: list[str] = []
