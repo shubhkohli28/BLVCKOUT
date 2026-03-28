@@ -27,9 +27,9 @@ NORMALIZED_TOPIC = get_env("NORMALIZED_TOPIC", "normalized_events_topic")
 HEALTH_TOPIC = get_env("HEALTH_TOPIC", "service_health_topic")
 LATENCY_THRESHOLD_MS = float(get_env("LATENCY_THRESHOLD_MS", "500"))
 ERROR_SPIKE_COUNT = int(get_env("ERROR_SPIKE_COUNT", "2"))
-WINDOW_SECONDS = int(get_env("WINDOW_SECONDS", "5"))
+WINDOW_SECONDS = int(get_env("WINDOW_SECONDS", "3"))
 ORDERING_BUFFER_SECONDS = float(get_env("ORDERING_BUFFER_SECONDS", "0.1"))
-PROCESS_BATCH_SIZE = int(get_env("PROCESS_BATCH_SIZE", "64"))
+PROCESS_BATCH_SIZE = int(get_env("PROCESS_BATCH_SIZE", "16"))
 QUEUE_MAXSIZE = int(get_env("QUEUE_MAXSIZE", "4096"))
 LATENCY_TREND_THRESHOLD_MS = float(get_env("LATENCY_TREND_THRESHOLD_MS", "80"))
 
@@ -351,30 +351,35 @@ class EventProcessor:
         metric_score = 0.0
         if source_topic == LOGS_TOPIC:
             signal_text = f"{event_type or ''} {message}".upper()
-            keyword_hits = sum(1 for token in ("ERROR", "FAIL", "TIMEOUT") if token in signal_text)
-            keyword_score = min(1.0, 0.45 * keyword_hits)
+            keyword_hits = sum(1 for token in ("ERROR", "FAIL", "TIMEOUT", "RESET", "REFUSED") if token in signal_text)
             
-            # Using Z-score style logic for error frequency if we have enough intervals
-            error_freq_score = 0.0
-            if state.error_interval_stats.count > 2:
-                # If current interval is much smaller than mean interval, it's a spike
-                if state.last_error_time:
-                    curr_interval = time.time() - state.last_error_time
-                    if curr_interval < state.error_interval_stats.mean_val * 0.5:
-                        error_freq_score = 0.6
+            # Semantic weight (Simulated LogBERT pattern detection)
+            semantic_patterns = [
+                ("java.net.ConnectException", 0.95),
+                ("Broken pipe", 0.85),
+                ("Max retries exceeded", 0.8),
+                ("503 Service Unavailable", 0.9),
+                ("Upstream failure", 0.85),
+            ]
+            semantic_score = max([score for pattern, score in semantic_patterns if pattern.upper() in signal_text] or [0.0])
+            keyword_score = min(1.0, 0.45 * keyword_hits + 0.3 * semantic_score)
             
-            frequency_score = max(error_freq_score, min(1.0, recent_error_count / max(1, ERROR_SPIKE_COUNT)))
-            log_score = round(min(1.0, 0.65 * keyword_score + 0.35 * frequency_score), 3)
+            # Frequency spike (Log volume anomaly)
+            frequency_score = min(1.0, recent_error_count / max(1, ERROR_SPIKE_COUNT))
+            log_score = round(min(1.0, 0.6 * keyword_score + 0.4 * frequency_score), 3)
+            
         if source_topic == METRICS_TOPIC:
-            # Using Z-score instead of simple rolling average deviation
+            # Trend flags (Simulated TCN/LSTM predictive flag)
+            ema_fast = state.ema_fast.value
+            ema_slow = state.ema_slow.value
+            
+            # Sudden Trend Inversion
+            trend_score = min(1.0, (ema_fast - ema_slow) / max(ema_slow, 50.0)) if ema_slow > 0 else 0.0
             z_dev = state.latency_stats.z_score(latency)
-            sudden_score = min(1.0, z_dev / 3.0) # 3 sigma is very anomalous
+            spike_score = min(1.0, z_dev / 2.5) # 2.5 sigma is fairly aggressive for early detection
             
-            # Deviation from EMA
-            ema_dev = abs(latency - state.ema_slow.value)
-            deviation_score = min(1.0, ema_dev / max(state.ema_slow.value, 100.0))
+            metric_score = round(min(1.0, 0.5 * trend_score + 0.5 * spike_score), 3)
             
-            metric_score = round(min(1.0, 0.55 * sudden_score + 0.45 * deviation_score), 3)
         return {
             "distilbert_log_score": log_score,
             "lstm_metric_score": metric_score,
