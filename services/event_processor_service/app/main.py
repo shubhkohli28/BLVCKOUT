@@ -1,4 +1,5 @@
 import json
+import math
 import queue
 import threading
 import time
@@ -82,7 +83,7 @@ class EventProcessor:
                 latest_status_update="OK",
             )
         )
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         initial_offset = "$" if self.backend.backend_name == "redis" else "0-0"
         self._stream_offsets = {LOGS_TOPIC: initial_offset, METRICS_TOPIC: initial_offset}
         self._ingest_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=QUEUE_MAXSIZE)
@@ -376,7 +377,8 @@ class EventProcessor:
             # Sudden Trend Inversion
             trend_score = min(1.0, (ema_fast - ema_slow) / max(ema_slow, 50.0)) if ema_slow > 0 else 0.0
             z_dev = state.latency_stats.z_score(latency)
-            spike_score = min(1.0, z_dev / 2.5) # 2.5 sigma is fairly aggressive for early detection
+            threshold = self._get_dynamic_z_threshold()
+            spike_score = min(1.0, z_dev / threshold) # Adaptive sigma threshold
             
             metric_score = round(min(1.0, 0.5 * trend_score + 0.5 * spike_score), 3)
             
@@ -384,6 +386,21 @@ class EventProcessor:
             "distilbert_log_score": log_score,
             "lstm_metric_score": metric_score,
         }
+
+    def _get_dynamic_z_threshold(self) -> float:
+        """
+        Calculates a dynamic Z-score threshold based on the number of active microservices.
+        This follows the Bonferroni-style adjustment for multiple comparisons:
+        Z = 2.0 + (0.65 * log10(N))
+        """
+        with self._lock:
+            num_services = len(self._service_states)
+        
+        # Ensure we have at least one service to avoid log10(0)
+        n = max(1, num_services)
+        
+        # Scaling constant 0.65 anchors the current 6-service system to Z=2.5
+        return 2.0 + (0.65 * math.log10(n))
 
     def _latency_trend_ms(self, samples: deque[tuple[float, float]]) -> float:
         if len(samples) < 2:
