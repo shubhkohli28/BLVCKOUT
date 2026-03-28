@@ -21,8 +21,8 @@ NORMALIZED_TOPIC = get_env("NORMALIZED_TOPIC", "normalized_events_topic")
 HEALTH_TOPIC = get_env("HEALTH_TOPIC", "service_health_topic")
 REMEDIATION_TOPIC = get_env("REMEDIATION_TOPIC", "remediation_triggers_topic")
 REMEDIATION_RESULTS_TOPIC = get_env("REMEDIATION_RESULTS_TOPIC", "remediation_results_topic")
-WINDOW_SECONDS = int(get_env("WINDOW_SECONDS", "10"))
-PROPAGATION_DELAY_SECONDS = float(get_env("PROPAGATION_DELAY_SECONDS", "2"))
+WINDOW_SECONDS = int(get_env("WINDOW_SECONDS", "4"))
+PROPAGATION_DELAY_SECONDS = float(get_env("PROPAGATION_DELAY_SECONDS", "1.2"))
 RCA_HISTORY_SIZE = int(get_env("RCA_HISTORY_SIZE", "20"))
 INCIDENT_HISTORY_SIZE = int(get_env("INCIDENT_HISTORY_SIZE", "10"))
 UNCERTAIN_MARGIN = float(get_env("RCA_UNCERTAIN_MARGIN", "0.12"))
@@ -85,6 +85,7 @@ class Hypothesis:
     anomaly_detection_timestamp: str | None
     log_signal: float
     metric_signal: float
+    trace_signal: float
     status: str
     valid: bool
 
@@ -110,7 +111,7 @@ class RcaEngine:
             "primary_root_cause": [],
             "secondary_root_causes": [],
             "independent_failures": [],
-            "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0},
+            "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0, "trace_signal": 0.0},
             "confidence": 0.0,
             "confidence_breakdown": {},
             "confidence_explanation": "No RCA candidate yet",
@@ -221,7 +222,7 @@ class RcaEngine:
                 "primary_root_cause": [],
                 "secondary_root_causes": [],
                 "independent_failures": [],
-                "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0},
+                "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0, "trace_signal": 0.0},
                 "confidence": 0.0,
                 "confidence_breakdown": {},
                 "confidence_explanation": "All services are healthy in the active window",
@@ -250,7 +251,7 @@ class RcaEngine:
                 "primary_root_cause": [],
                 "secondary_root_causes": [],
                 "independent_failures": [],
-                "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0},
+                "ml_summary": {"log_signal": 0.0, "metric_signal": 0.0, "trace_signal": 0.0},
                 "confidence": 0.12,
                 "confidence_breakdown": {},
                 "confidence_explanation": "No candidate could explain downstream impact in the active sliding window",
@@ -330,6 +331,7 @@ class RcaEngine:
             "ml_summary": {
                 "log_signal": primary.log_signal,
                 "metric_signal": primary.metric_signal,
+                "trace_signal": primary.trace_signal,
             },
             "confidence": primary.confidence,
             "confidence_breakdown": {
@@ -338,11 +340,12 @@ class RcaEngine:
                 "signal_strength": primary.signal_strength,
                 "noise_penalty": primary.noise_penalty,
                 "impact_match": primary.impact_match,
+                "trace_signal": primary.trace_signal,
                 "repeat_pattern_bonus": primary.repeated_pattern_bonus,
                 "raw_score": round(
-                    0.3 * primary.temporal_consistency
-                    + 0.3 * primary.dependency_match
-                    + 0.3 * primary.signal_strength
+                    0.2 * primary.temporal_consistency
+                    + 0.2 * primary.dependency_match
+                    + 0.6 * primary.signal_strength
                     + primary.noise_penalty,
                     3,
                 ),
@@ -403,6 +406,7 @@ class RcaEngine:
         degraded_or_failed: dict[str, dict[str, Any]],
     ) -> list[Hypothesis]:
         hypotheses: list[Hypothesis] = []
+        trace_signals = self._trace_summary(events)
         for service in degraded_or_failed:
             service_events = [
                 event for event in events if event["service"] == service and event.get("status") in {"FAILED", "DEGRADED"}
@@ -413,8 +417,9 @@ class RcaEngine:
             affected_services, missing_impact_candidates, causal_chain, impact_match_score, valid = self._propagation_assessment(service, events, first_event)
             temporal_consistency = self._temporal_consistency(service, first_event, events)
             dependency_match = self._dependency_consistency(service, first_event, events)
-            signal_strength = self._signal_strength(service, first_event, events, health.get(service, {}))
+            signal_strength = self._signal_strength(service, first_event, events, health.get(service, {}), trace_signals.get(service, 0.0))
             log_signal, metric_signal = self._ml_summary(service, events)
+            trace_signal = trace_signals.get(service, 0.0)
             repeated_patterns = self._repeated_pattern_bonus(service)
             missing_impact, independent_failures = self._classify_missing_or_independent(
                 events,
@@ -434,9 +439,9 @@ class RcaEngine:
             )
 
             raw_score = (
-                0.3 * temporal_consistency
-                + 0.3 * dependency_match
-                + 0.3 * signal_strength
+                0.2 * temporal_consistency
+                + 0.2 * dependency_match
+                + 0.6 * signal_strength
                 + noise_penalty
                 + direct_failure_bonus
             )
@@ -473,6 +478,7 @@ class RcaEngine:
                     anomaly_detection_timestamp=first_event.get("processing_timestamp"),
                     log_signal=log_signal,
                     metric_signal=metric_signal,
+                    trace_signal=trace_signal,
                     status=first_event.get("status", "DEGRADED"),
                     valid=valid,
                 )
@@ -575,6 +581,7 @@ class RcaEngine:
         event: dict[str, Any],
         events: list[dict[str, Any]],
         health: dict[str, Any],
+        trace_signal: float,
     ) -> float:
         service_events = [item for item in events if item.get("service") == service]
         anomaly_events = [
@@ -590,15 +597,16 @@ class RcaEngine:
         failure_score = min(1.0, len(failed_events) / 3.0)
         latency_score = min(1.0, len(latency_spikes) / 4.0)
         health_error_score = min(1.0, float(health.get("recent_error_count", 0)) / 10.0)
-        first_event_bonus = 0.2 if event.get("status") == "FAILED" else 0.1 if event.get("status") == "DEGRADED" else 0.0
+        first_event_bonus = 0.1 if event.get("status") == "FAILED" else 0.05 if event.get("status") == "DEGRADED" else 0.0
 
         combined = (
             0.28 * error_score
             + 0.27 * failure_score
             + 0.15 * latency_score
             + 0.1 * health_error_score
-            + 0.1 * log_signal
-            + 0.1 * metric_signal
+            + 0.15 * log_signal
+            + 0.15 * metric_signal
+            + 0.3 * trace_signal
             + first_event_bonus
         )
         return round(max(0.0, min(1.0, combined)), 2)
@@ -608,10 +616,51 @@ class RcaEngine:
         log_signal = 0.0
         metric_signal = 0.0
         for event in service_events:
-            ml_signal = event.get("ml_signal") or {}
+            ml_signal = event.get("ml_signal", {}) or {}
             log_signal = max(log_signal, float(ml_signal.get("distilbert_log_score", 0.0) or 0.0))
             metric_signal = max(metric_signal, float(ml_signal.get("lstm_metric_score", 0.0) or 0.0))
         return round(log_signal, 3), round(metric_signal, 3)
+
+    def _trace_summary(self, events: list[dict[str, Any]]) -> dict[str, float]:
+        traces: dict[str, list[dict[str, Any]]] = {}
+        for event in events:
+            tid = event.get("trace_id")
+            if not tid:
+                continue
+            if tid not in traces:
+                traces[tid] = []
+            traces[tid].append(event)
+
+        trace_root_counts: dict[str, int] = {}
+        trace_participation_counts: dict[str, int] = {}
+        total_error_traces = 0
+
+        for tid, trace_events in traces.items():
+            failing = [
+                e for e in trace_events 
+                if e.get("status") in {"FAILED", "DEGRADED"} or e.get("event_type") == "ERROR"
+            ]
+            if not failing:
+                continue
+                
+            total_error_traces += 1
+            # Patient Zero for this trace
+            root_event = min(failing, key=lambda item: item.get("_event_epoch", 0.0))
+            root_service = root_event.get("service", "unknown")
+            trace_root_counts[root_service] = trace_root_counts.get(root_service, 0) + 1
+            
+            # Record participation
+            participating_services = {e.get("service", "unknown") for e in trace_events}
+            for svc in participating_services:
+                trace_participation_counts[svc] = trace_participation_counts.get(svc, 0) + 1
+
+        signals: dict[str, float] = {}
+        for svc, count in trace_root_counts.items():
+            # Signal score is root frequency relative to participation frequency
+            participation = trace_participation_counts.get(svc, 1)
+            signals[svc] = round(count / participation, 3)
+            
+        return signals
 
     def _repeated_pattern_bonus(self, service: str) -> float:
         if not self._history:
