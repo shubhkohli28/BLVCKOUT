@@ -719,6 +719,33 @@ async def proxy_incidents() -> JSONResponse:
     return await _proxy_json("GET", f"{RCA_SERVICE_URL}/incidents")
 
 
+@app.get("/incidents/{incident_id}/report")
+async def proxy_incident_report(incident_id: str) -> JSONResponse:
+    return await _proxy_json("GET", f"{RCA_SERVICE_URL}/incidents/{incident_id}/report")
+
+
+@app.get("/incidents/{incident_id}/download")
+async def proxy_incident_download(incident_id: str):
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(f"{RCA_SERVICE_URL}/incidents/{incident_id}/download")
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"Upstream unavailable: {RCA_SERVICE_URL}") from exc
+    if response.status_code == 404:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    from fastapi.responses import Response
+    return Response(
+        content=response.content,
+        media_type=response.headers.get("content-type", "application/json"),
+        headers={
+            "Content-Disposition": response.headers.get(
+                "content-disposition",
+                f'attachment; filename="incident_report_{incident_id}.json"',
+            ),
+        },
+    )
+
+
 @app.get("/incidents/{incident_id}")
 async def proxy_incident_by_id(incident_id: str) -> JSONResponse:
     return await _proxy_json("GET", f"{RCA_SERVICE_URL}/incidents/{incident_id}")

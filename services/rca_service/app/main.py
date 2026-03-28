@@ -56,6 +56,73 @@ SEVERITY_RANK = {
     "OK": 0,
 }
 
+PREVENTION_RULES: dict[str, list[str]] = {
+    "database-service": [
+        "Scale database horizontally with read replicas",
+        "Optimize slow queries and add query execution plans",
+        "Add connection pooling (e.g. PgBouncer)",
+        "Introduce a caching layer for frequent reads",
+        "Set up automated failover with health checks",
+    ],
+    "cache-service": [
+        "Increase cache TTL for stable entries",
+        "Add fallback to database on cache miss",
+        "Use distributed cache (e.g. Redis Cluster)",
+        "Monitor cache eviction rate and memory usage",
+        "Implement circuit breaker for cache failures",
+    ],
+    "api-service": [
+        "Add rate limiting per client/IP",
+        "Enable horizontal autoscaling based on CPU/latency",
+        "Optimize request handling with async processing",
+        "Introduce circuit breaker for downstream calls",
+        "Add request timeout and retry budgets",
+    ],
+    "auth-service": [
+        "Add token caching to reduce auth lookup latency",
+        "Implement graceful degradation for auth failures",
+        "Set up redundant auth service instances",
+        "Add health-check probes with automatic restarts",
+    ],
+    "payment-service": [
+        "Implement idempotent payment processing",
+        "Add payment retry queue with exponential backoff",
+        "Set up transaction monitoring and alerting",
+        "Add circuit breaker for payment gateway calls",
+    ],
+    "notification-service": [
+        "Add notification retry queue with dead-letter fallback",
+        "Implement async notification delivery",
+        "Set up delivery rate limiting to prevent floods",
+        "Add fallback notification channels",
+    ],
+}
+
+DEFAULT_PREVENTION_SUGGESTIONS: list[str] = [
+    "Add health-check probes with automatic restarts",
+    "Implement circuit breaker pattern for dependencies",
+    "Set up horizontal autoscaling based on load metrics",
+    "Add structured alerting for anomaly detection",
+]
+
+
+def generate_prevention_suggestions(
+    root_cause: str | None,
+    affected_services: list[str] | None = None,
+) -> list[str]:
+    """Generate 3-5 rule-based prevention suggestions."""
+    if not root_cause:
+        return DEFAULT_PREVENTION_SUGGESTIONS[:3]
+    base = PREVENTION_RULES.get(root_cause, DEFAULT_PREVENTION_SUGGESTIONS)
+    suggestions = list(base[:4])
+    if affected_services:
+        for svc in affected_services:
+            extras = PREVENTION_RULES.get(svc, [])
+            for extra in extras:
+                if extra not in suggestions and len(suggestions) < 5:
+                    suggestions.append(extra)
+    return suggestions[:5]
+
 
 def parse_timestamp_to_epoch(timestamp: str | None) -> float:
     if not timestamp:
@@ -895,6 +962,58 @@ class RcaEngine:
                 return None
             return dict(record)
 
+    def get_incident_report(self, incident_id: str) -> dict[str, Any] | None:
+        """Build a full incident report with prevention suggestions."""
+        incident = self.get_incident(incident_id)
+        if incident is None:
+            return None
+        rca = incident.get("rca", {}) or {}
+        remediation = incident.get("remediation", {}) or {}
+        root_causes = rca.get("primary_root_cause", []) or []
+        root_cause = root_causes[0] if root_causes else None
+        affected = list(rca.get("affected_services", []))
+        timings = rca.get("timings", {})
+        ml_summary = rca.get("ml_summary", {})
+        remediation_status = remediation.get("status")
+        remediation_action = remediation.get("action")
+        outcome_text = remediation.get("details", {}).get("error")
+        if not outcome_text:
+            if remediation_status == "success":
+                outcome_text = remediation.get("expected_recovery") or "Remediation executed successfully"
+            elif remediation_status == "cooldown_skipped":
+                outcome_text = remediation.get("reason") or "Remediation skipped due to cooldown"
+            elif remediation_status == "failed":
+                outcome_text = remediation.get("reason") or "Remediation failed"
+            elif rca.get("status") == "SUPPRESSED":
+                outcome_text = rca.get("reason") or "Incident suppressed due to low confidence"
+            else:
+                outcome_text = "Awaiting remediation outcome"
+        suggestions = generate_prevention_suggestions(root_cause, affected)
+        return {
+            "incident_id": incident_id,
+            "timestamp": rca.get("evaluated_at") or incident.get("created_at"),
+            "root_cause": root_cause,
+            "confidence": rca.get("confidence", 0.0),
+            "status": rca.get("status", "UNCERTAIN"),
+            "causal_chain": list(rca.get("causal_chain", [])),
+            "reasoning": list(rca.get("reasoning", [])),
+            "confidence_breakdown": dict(rca.get("confidence_breakdown", {})),
+            "confidence_explanation": rca.get("confidence_explanation"),
+            "ml_summary": dict(ml_summary) if ml_summary else {"log_signal": 0.0, "metric_signal": 0.0, "trace_signal": 0.0},
+            "affected_services": affected,
+            "action_taken": (
+                f"{remediation_action} ({remediation_status or 'pending'})"
+                if remediation_action
+                else "No remediation action recorded"
+            ),
+            "outcome": outcome_text,
+            "latency_change": {
+                "before": timings.get("event_ingestion_timestamp"),
+                "after": timings.get("remediation_triggered_at"),
+            },
+            "prevention_suggestions": suggestions,
+        }
+
     def _replace_incident_history_snapshot(self, snapshot: dict[str, Any]) -> None:
         filtered = [item for item in self._incident_history if item.get("incident_id") != snapshot.get("incident_id")]
         filtered.insert(0, snapshot)
@@ -919,20 +1038,28 @@ class RcaEngine:
             else:
                 outcome = "Awaiting remediation outcome"
 
+        ml_summary = rca.get("ml_summary", {})
+        timings = rca.get("timings", {})
+        root_cause_service = root_causes[0] if root_causes else None
+        affected = list(rca.get("affected_services", []))
+
         return {
             "incident_id": incident_record.get("incident_id"),
             "timestamp": rca.get("evaluated_at") or incident_record.get("created_at"),
-            "root_cause": root_causes[0] if root_causes else None,
+            "root_cause": root_cause_service,
             "confidence": rca.get("confidence", 0.0),
             "status": rca.get("status", "UNCERTAIN"),
-            "affected_services": list(rca.get("affected_services", [])),
+            "affected_services": affected,
             "causal_chain": list(rca.get("causal_chain", [])),
             "reasoning": list(rca.get("reasoning", [])),
             "confidence_breakdown": dict(rca.get("confidence_breakdown", {})),
             "confidence_reasoning": rca.get("confidence_explanation"),
+            "ml_summary": dict(ml_summary) if ml_summary else {"log_signal": 0.0, "metric_signal": 0.0, "trace_signal": 0.0},
             "remediation_action": remediation_action,
             "remediation_status": remediation_status or ("suppressed" if rca.get("status") == "SUPPRESSED" else "pending"),
             "outcome": outcome,
+            "latency_before": timings.get("event_ingestion_timestamp"),
+            "latency_after": timings.get("remediation_triggered_at"),
         }
 
     def _build_timing_snapshot(self, incident_id: str, hypothesis: Hypothesis, evaluated_at: str) -> dict[str, Any]:
@@ -1389,6 +1516,30 @@ async def incident_by_id(incident_id: str) -> dict[str, Any]:
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
     return incident
+
+
+@app.get("/incidents/{incident_id}/report")
+async def incident_report(incident_id: str) -> dict[str, Any]:
+    report = engine.get_incident_report(incident_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    return report
+
+
+@app.get("/incidents/{incident_id}/download")
+async def incident_download(incident_id: str):
+    report = engine.get_incident_report(incident_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    from fastapi.responses import Response
+    content = json.dumps(report, indent=2, ensure_ascii=True)
+    return Response(
+        content=content,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="incident_report_{incident_id}.json"',
+        },
+    )
 
 
 @app.get("/debug/latency")
