@@ -66,7 +66,7 @@ async def purchase_payment(key: str, request: Request) -> dict[str, str | bool]:
         raise HTTPException(status_code=503, detail="payment service error simulated")
 
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=3.0) as client:
             response = await client.put(
                 f"{DATABASE_SERVICE_URL}/db/purchase:{key}",
                 json={"value": "completed"},

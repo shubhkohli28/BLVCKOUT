@@ -13,3 +13,8 @@ env/
 *.egg-info/
 .env
 .env.local
+
+# Local editor and debug artifacts
+*.code-workspace
+run_logs/
+*.log

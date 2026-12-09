@@ -80,7 +80,7 @@ SERVICE_URLS = {
 
 async def _proxy_json(method: str, url: str, **kwargs) -> JSONResponse:
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=5.0) as client:
             response = await client.request(method, url, **kwargs)
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail=f"Upstream unavailable: {url}") from exc
@@ -106,7 +106,7 @@ def _ingest_payload(payload: ExternalIngestPayload, *, topic: str) -> dict:
 
 async def _pipeline_trace_detected(trace_id: str) -> tuple[bool, str]:
     try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=2.0) as client:
             for _ in range(40):
                 normalized_response = await client.get(f"{EVENT_PROCESSOR_SERVICE_URL}/normalized-events", params={"seconds": 10})
                 if normalized_response.status_code == 200:
@@ -125,7 +125,7 @@ async def _pipeline_trace_detected(trace_id: str) -> tuple[bool, str]:
 async def _metrics_snapshot_for(service: str, url: str) -> dict | None:
     endpoint = url.rstrip("/") + "/metrics"
     try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=2.0) as client:
             response = await client.get(endpoint, headers={TRACE_ID_HEADER: f"export-prometheus-{service}"})
             if response.status_code == 200:
                 return response.json()
@@ -210,7 +210,7 @@ def _timestamp_to_ns(timestamp: str | None) -> str:
 
 
 async def _trace_events(trace_id: str, seconds: int) -> list[dict]:
-    async with httpx.AsyncClient(timeout=2.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=2.0) as client:
         response = await client.get(
             f"{EVENT_PROCESSOR_SERVICE_URL}/normalized-events",
             params={"seconds": seconds},
@@ -251,7 +251,7 @@ async def _request_json(
     timeout: float = 3.0,
 ) -> dict:
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=timeout) as client:
             response = await client.request(
                 method,
                 url,
@@ -301,7 +301,7 @@ async def _set_service_fault(service: str, failure_type: str) -> dict[str, Any] 
         return None
 
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=3.0) as client:
             response = await client.post(endpoint, json=payload)
     except httpx.RequestError:
         return {
@@ -348,7 +348,7 @@ async def _clear_service_fault(service: str, failure_type: str) -> None:
         return
 
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=3.0) as client:
             if payload is None:
                 await client.post(endpoint)
             else:
@@ -443,7 +443,7 @@ async def notify(
 async def get_item(key: str, request: Request) -> DataResponse:
     trace_id = request.state.trace_id
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=3.0) as client:
             response = await client.get(f"{AUTH_SERVICE_URL}/auth/items/{key}", headers={TRACE_ID_HEADER: trace_id})
     except httpx.RequestError as exc:
         log_event(
@@ -478,7 +478,7 @@ async def get_item(key: str, request: Request) -> DataResponse:
 async def seed_item(key: str, payload: ValuePayload, request: Request) -> DataResponse:
     trace_id = request.state.trace_id
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=3.0) as client:
             auth_response = await client.get(
                 f"{AUTH_SERVICE_URL}/auth/validate/{key}",
                 headers={TRACE_ID_HEADER: trace_id},
@@ -727,7 +727,7 @@ async def proxy_incident_report(incident_id: str) -> JSONResponse:
 @app.get("/incidents/{incident_id}/download")
 async def proxy_incident_download(incident_id: str):
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=5.0) as client:
             response = await client.get(f"{RCA_SERVICE_URL}/incidents/{incident_id}/download")
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail=f"Upstream unavailable: {RCA_SERVICE_URL}") from exc

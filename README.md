@@ -1,65 +1,44 @@
-# Simulated Distributed System
+# BLVCKOUT
 
-Six application services and three observability/support services simulate a distributed call chain:
+BLVCKOUT is a local observability lab for tracing requests, injecting controlled failures, and ranking likely root causes. Ten FastAPI services generate, process, and expose signals through Redis Streams. The demo follows one request, simulates a failed payment, and verifies recovery.
 
-- API Service
-- Auth Service
-- Cache Service
-- Database Service
-- Payment Service
-- Notification Service
-- Event Processor Service
-- Synthetic Generator Service
-- RCA Service
+![Terminal replay of the trace, simulated payment incident, and recovery](docs/demo.gif)
 
-Current scope:
+This replay was recorded against the ten services and Redis running on loopback.
 
-- REST-only service simulation
-- end-to-end dependency chain: `api-service -> auth-service -> cache-service -> database-service -> payment-service -> notification-service`
-- standardized JSON logging
-- local per-service metrics endpoints
-- Redis Streams ingestion on `logs_topic` and `metrics_topic`
-- external ingestion APIs on the API service for direct log and metric publishing
-- centralized normalization and service state inference
-- optional synthetic high-rate traffic generation for demo fallback
-- real-time causal RCA over the active 10-second window
-- lightweight ML-style anomaly scoring in normalization and RCA outputs
-- fault injection for latency spikes, payment failures, notification delays, process crash, and memory leak simulation
+## Run the portfolio demo
 
-Redis Streams are used as the streaming backbone for this milestone. The planned topic contracts are documented in [docs/service_specification.md](/c:/Users/lenovo/OneDrive/문서/VS%20code/hac/docs/service_specification.md).
+Start Docker Desktop, then run from the repository root with Python 3.11+.
 
-## Run With Docker
+```powershell
+python scripts/demo.py
+```
+
+The script starts Docker Compose with synthetic traffic and automatic chaos disabled. It asserts that Redis is active, a real request is visible in the trace viewer, Payment Service is ranked first during a controlled failure, and a purchase succeeds after the fault is reset. The RCA service uses a four-second window and reports its confidence with each result.
+
+Open the local dashboard at [http://127.0.0.1:8000](http://127.0.0.1:8000). The fault controls are for the local lab. Use only synthetic data in the demo.
+
+```mermaid
+flowchart LR
+  A["Application services"] --> B["Redis Streams"]
+  B --> C["Event processor"]
+  C --> D["RCA service"]
+  D --> E["Dashboard"]
+```
+
+The demonstrated read path is API → Auth → Cache → Database on a cache miss. The purchase path separately exercises Payment Service.
+
+## Run the interactive stack
 
 ```bash
 docker compose up --build
 ```
 
-## Deploy on Railway
-
-This app is **multiple containers** (plus Redis). Use **`RAILWAY.md`**, **`railway.toml`**, and **`env.railway.example`** to configure each Railway service and its variables.
-
-Disable the synthetic generator if you want to drive the pipeline only with external data:
-
-```bash
-SYNTHETIC_GENERATOR_ENABLED=false docker compose up --build
-```
-
-Services:
-
-- API: `http://localhost:8000`
-- Cache: `http://localhost:8001`
-- Database: `http://localhost:8002`
-- Event Processor: `http://localhost:8003`
-- Synthetic Generator: `http://localhost:8004`
-- RCA: `http://localhost:8005`
-- Remediation: `http://localhost:8006`
-- Auth: `http://localhost:8007`
-- Payment: `http://localhost:8008`
-- Notification: `http://localhost:8009`
+All published Compose ports bind to localhost. The dashboard is on port 8000, the event processor on 8003, RCA on 8005, and Prometheus on 9090. The [Railway notes](RAILWAY.md) cover deployment configuration.
 
 ## Run As Separate Processes
 
-Install dependencies:
+See the [service contracts](docs/service_specification.md). Install dependencies:
 
 ```bash
 pip install -r requirements.txt
@@ -111,9 +90,9 @@ python scripts/verify_pipeline.py
 
 ## Service Graph
 
-Primary request path:
+Read request path on a cache miss:
 
-`api-service -> auth-service -> cache-service -> database-service -> payment-service -> notification-service`
+`api-service -> auth-service -> cache-service -> database-service`
 
 Observability path:
 
@@ -172,7 +151,7 @@ Trace view compatibility:
 
 ## Load Testing With Locust
 
-The repo includes [locustfile.py](/c:/Users/lenovo/OneDrive/문서/VS%20code/hac/locustfile.py) for realistic traffic generation across the distributed chain.
+The repo includes [locustfile.py](locustfile.py) for realistic traffic generation across the distributed chain.
 
 Traffic mix:
 

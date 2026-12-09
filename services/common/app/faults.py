@@ -11,7 +11,7 @@ class FaultState:
         self.memory_leak_enabled = False
         self.memory_leak_chunks = 0
         self._memory_sink: list[bytes] = []
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     def snapshot(self) -> dict[str, int | bool]:
         with self._lock:

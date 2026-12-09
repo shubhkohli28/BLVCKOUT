@@ -84,7 +84,7 @@ async def get_cached_value(key: str, request: Request) -> DataResponse:
     )
 
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=3.0) as client:
             response = await client.get(f"{DATABASE_SERVICE_URL}/db/{key}", headers={TRACE_ID_HEADER: trace_id})
     except httpx.RequestError as exc:
         log_event(

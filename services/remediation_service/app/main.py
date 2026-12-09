@@ -123,7 +123,7 @@ class RemediationEngine:
 
         try:
             if action_name == "clear_cache":
-                with httpx.Client(timeout=2.0) as client:
+                with httpx.Client(trust_env=False, timeout=2.0) as client:
                     # 1. Clear actual cache data
                     response = client.post(f"{CACHE_SERVICE_URL}/internal/clear")
                     response.raise_for_status()
@@ -132,22 +132,22 @@ class RemediationEngine:
                     reset_resp = client.post(f"{CACHE_SERVICE_URL}/faults/reset")
                     details["fault_reset"] = reset_resp.json()
             elif action_name == "restart_database":
-                with httpx.Client(timeout=2.0) as client:
+                with httpx.Client(trust_env=False, timeout=2.0) as client:
                     response = client.post(f"{DATABASE_SERVICE_URL}/faults/reset")
                     response.raise_for_status()
                     details["fault_reset"] = response.json()
             elif action_name == "restart_auth":
-                with httpx.Client(timeout=2.0) as client:
+                with httpx.Client(trust_env=False, timeout=2.0) as client:
                     response = client.post(f"{AUTH_SERVICE_URL}/faults/reset")
                     response.raise_for_status()
                     details["fault_reset"] = response.json()
             elif action_name == "restart_payment":
-                with httpx.Client(timeout=2.0) as client:
+                with httpx.Client(trust_env=False, timeout=2.0) as client:
                     response = client.post(f"{PAYMENT_SERVICE_URL}/faults/reset")
                     response.raise_for_status()
                     details["fault_reset"] = response.json()
             elif action_name == "retry_queue":
-                with httpx.Client(timeout=2.0) as client:
+                with httpx.Client(trust_env=False, timeout=2.0) as client:
                     response = client.post(f"{NOTIFICATION_SERVICE_URL}/faults/reset")
                     response.raise_for_status()
                     details["fault_reset"] = response.json()
@@ -156,7 +156,7 @@ class RemediationEngine:
             
             # Closed-loop: notify generator to stop the failure
             try:
-                with httpx.Client(timeout=2.0) as client:
+                with httpx.Client(trust_env=False, timeout=2.0) as client:
                     gen_resp = client.post(f"{SYNTHETIC_GENERATOR_URL}/clear/{target_service}")
                     details["generator_sync"] = gen_resp.json()
             except Exception as gen_exc:
