@@ -14,3 +14,8 @@ venv
 env
 *.egg-info
 terminals
+
+# Local editor and debug artifacts
+*.code-workspace
+run_logs/
+*.log

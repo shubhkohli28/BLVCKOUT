@@ -88,7 +88,7 @@ async def authorize_and_fetch(key: str, request: Request) -> DataResponse:
         )
         raise HTTPException(status_code=503, detail="authentication unavailable")
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=3.0) as client:
             response = await client.get(
                 f"{CACHE_SERVICE_URL}/cache/{key}",
                 headers={TRACE_ID_HEADER: trace_id},

@@ -1,11 +1,15 @@
-version: "3.9"
-
 services:
   redis:
     image: redis:7-alpine
     container_name: observability-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
 
   database-service:
     build:
@@ -13,16 +17,19 @@ services:
       dockerfile: services/database_service/Dockerfile
     container_name: database-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: database-service
       SERVICE_PORT: 8002
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     depends_on:
-      - redis
-      - payment-service
+      redis:
+        condition: service_healthy
+      payment-service:
+        condition: service_started
 
   cache-service:
     build:
@@ -30,6 +37,7 @@ services:
       dockerfile: services/cache_service/Dockerfile
     container_name: cache-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: cache-service
       SERVICE_PORT: 8001
       DATABASE_SERVICE_URL: http://database-service:8002
@@ -37,10 +45,12 @@ services:
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     depends_on:
-      - redis
-      - database-service
+      redis:
+        condition: service_healthy
+      database-service:
+        condition: service_started
 
   auth-service:
     build:
@@ -48,6 +58,7 @@ services:
       dockerfile: services/auth_service/Dockerfile
     container_name: auth-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: auth-service
       SERVICE_PORT: 8007
       CACHE_SERVICE_URL: http://cache-service:8001
@@ -55,10 +66,12 @@ services:
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
     ports:
-      - "8007:8007"
+      - "127.0.0.1:8007:8007"
     depends_on:
-      - redis
-      - cache-service
+      redis:
+        condition: service_healthy
+      cache-service:
+        condition: service_started
 
   api-service:
     build:
@@ -66,6 +79,7 @@ services:
       dockerfile: services/api_service/Dockerfile
     container_name: api-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: api-service
       SERVICE_PORT: 8000
       API_SERVICE_URL: http://api-service:8000
@@ -81,10 +95,12 @@ services:
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
-      - redis
-      - auth-service
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
 
   event-processor-service:
     build:
@@ -92,6 +108,7 @@ services:
       dockerfile: services/event_processor_service/Dockerfile
     container_name: event-processor-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: event-processor-service
       SERVICE_PORT: 8003
       STREAM_URL: redis://redis:6379/0
@@ -105,9 +122,10 @@ services:
       PROCESS_BATCH_SIZE: 16
       ORDERING_BUFFER_SECONDS: 0.1
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   synthetic-generator-service:
     build:
@@ -115,14 +133,17 @@ services:
       dockerfile: services/synthetic_generator_service/Dockerfile
     container_name: synthetic-generator-service
     environment:
+      BIND_HOST: 0.0.0.0
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
       SYNTHETIC_GENERATOR_ENABLED: ${SYNTHETIC_GENERATOR_ENABLED:-true}
+      AUTO_CHAOS_ENABLED: ${AUTO_CHAOS_ENABLED:-true}
     ports:
-      - "8004:8004"
+      - "127.0.0.1:8004:8004"
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   notification-service:
     build:
@@ -130,15 +151,17 @@ services:
       dockerfile: services/notification_service/Dockerfile
     container_name: notification-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: notification-service
       SERVICE_PORT: 8009
       STREAM_URL: redis://redis:6379/0
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
     ports:
-      - "8009:8009"
+      - "127.0.0.1:8009:8009"
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   payment-service:
     build:
@@ -146,6 +169,7 @@ services:
       dockerfile: services/payment_service/Dockerfile
     container_name: payment-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: payment-service
       SERVICE_PORT: 8008
       NOTIFICATION_SERVICE_URL: http://notification-service:8009
@@ -154,10 +178,12 @@ services:
       LOGS_TOPIC: logs_topic
       METRICS_TOPIC: metrics_topic
     ports:
-      - "8008:8008"
+      - "127.0.0.1:8008:8008"
     depends_on:
-      - redis
-      - notification-service
+      redis:
+        condition: service_healthy
+      notification-service:
+        condition: service_started
 
   rca-service:
     build:
@@ -165,6 +191,7 @@ services:
       dockerfile: services/rca_service/Dockerfile
     container_name: rca-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: rca-service
       STREAM_URL: redis://redis:6379/0
       NORMALIZED_TOPIC: normalized_events_topic
@@ -172,9 +199,10 @@ services:
       WINDOW_SECONDS: 4
       PROPAGATION_DELAY_SECONDS: 1.5
     ports:
-      - "8005:8005"
+      - "127.0.0.1:8005:8005"
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   remediation-service:
     build:
@@ -182,6 +210,7 @@ services:
       dockerfile: services/remediation_service/Dockerfile
     container_name: remediation-service
     environment:
+      BIND_HOST: 0.0.0.0
       SERVICE_NAME: remediation-service
       STREAM_URL: redis://redis:6379/0
       REMEDIATION_TOPIC: remediation_triggers_topic
@@ -194,16 +223,18 @@ services:
       SYNTHETIC_GENERATOR_URL: http://synthetic-generator-service:8004
       REMEDIATION_COOLDOWN_SECONDS: 3
     ports:
-      - "8006:8006"
+      - "127.0.0.1:8006:8006"
     depends_on:
-      - redis
-      - cache-service
+      redis:
+        condition: service_healthy
+      cache-service:
+        condition: service_started
 
   prometheus:
     image: prom/prometheus
     container_name: prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
     depends_on:
