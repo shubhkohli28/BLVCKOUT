@@ -37,7 +37,7 @@ def wait_for(check, timeout, description):
             result = check()
             if result:
                 return result
-        except URLError:
+        except (URLError, ConnectionError, TimeoutError):
             pass
         time.sleep(0.15)
     raise RuntimeError(f"Timed out waiting for {description}")
