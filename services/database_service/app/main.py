@@ -1,11 +1,13 @@
 import threading
+from queue import Empty, LifoQueue
 
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi import HTTPException
 from fastapi import Request
 
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.contracts import DataResponse
 from services.common.app.contracts import TogglePayload
 from services.common.app.contracts import ValuePayload
@@ -49,7 +51,36 @@ async def set_database_error(payload: TogglePayload) -> dict[str, bool]:
     return {"database_error_enabled": _database_error_enabled}
 
 
-@app.get("/db/{key}", response_model=DataResponse)
+# The database is an in-memory simulation. Model a bounded pool without opening sockets.
+_pool = LifoQueue(maxsize=4)
+for slot in range(_pool.maxsize):
+    _pool.put_nowait(slot)
+_reserved = []
+
+
+@app.post("/faults/pool-exhaustion")
+async def reserve_connections(payload: TogglePayload):
+    if payload.enabled:
+        while not _pool.empty():
+            _reserved.append(_pool.get_nowait())
+    else:
+        while _reserved:
+            _pool.put_nowait(_reserved.pop())
+    return {"reserved": len(_reserved), "capacity": _pool.maxsize}
+
+
+async def checkout():
+    try:
+        slot = _pool.get_nowait()
+    except Empty:
+        raise HTTPException(status_code=503, detail="connection pool exhausted") from None
+    try:
+        yield slot
+    finally:
+        _pool.put_nowait(slot)
+
+
+@app.get("/db/{key}", response_model=DataResponse, dependencies=[Depends(checkout)])
 async def get_value(key: str, request: Request) -> DataResponse:
     trace_id = request.state.trace_id
     if _database_error_state():
@@ -79,7 +110,7 @@ async def get_value(key: str, request: Request) -> DataResponse:
     return DataResponse(key=key, value=DB[key], source="database")
 
 
-@app.put("/db/{key}", response_model=DataResponse)
+@app.put("/db/{key}", response_model=DataResponse, dependencies=[Depends(checkout)])
 async def put_value(key: str, payload: ValuePayload, request: Request) -> DataResponse:
     trace_id = request.state.trace_id
     if _database_error_state():
@@ -106,3 +137,6 @@ async def put_value(key: str, payload: ValuePayload, request: Request) -> DataRe
     )
     DB[key] = payload.value
     return DataResponse(key=key, value=payload.value, source="database")
+
+
+instrument(app, SERVICE_NAME)

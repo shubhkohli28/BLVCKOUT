@@ -1,0 +1,1247 @@
+{
+  "seed": 42,
+  "rounds": 5,
+  "summary": {
+    "errors": {
+      "incidents": 40,
+      "top1": 15,
+      "top3": 25,
+      "all_roots_top3": 25,
+      "no_diagnosis": 10,
+      "healthy_trials": 5,
+      "false_alarms": 0,
+      "first_correct_samples": 15,
+      "mean_first_correct_ms": 286.8
+    },
+    "latency": {
+      "incidents": 40,
+      "top1": 5,
+      "top3": 15,
+      "all_roots_top3": 15,
+      "no_diagnosis": 25,
+      "healthy_trials": 5,
+      "false_alarms": 0,
+      "first_correct_samples": 5,
+      "mean_first_correct_ms": 3493.9
+    },
+    "original": {
+      "incidents": 40,
+      "top1": 7,
+      "top3": 40,
+      "all_roots_top3": 40,
+      "no_diagnosis": 0,
+      "healthy_trials": 5,
+      "false_alarms": 2,
+      "first_correct_samples": 7,
+      "mean_first_correct_ms": 380.8
+    },
+    "trace_aware": {
+      "incidents": 40,
+      "top1": 40,
+      "top3": 40,
+      "all_roots_top3": 40,
+      "no_diagnosis": 0,
+      "healthy_trials": 5,
+      "false_alarms": 0,
+      "first_correct_samples": 40,
+      "mean_first_correct_ms": 841.1
+    }
+  },
+  "trials": [
+    {
+      "scenario": "cache_outage",
+      "roots": [
+        "cache-service"
+      ],
+      "rankings": {
+        "errors": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "cache-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 265.3,
+        "trace_aware": 265.3
+      },
+      "events": 38
+    },
+    {
+      "scenario": "downstream_timeout",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service"
+        ],
+        "latency": [
+          "notification-service",
+          "api-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "latency": 3480.9,
+        "trace_aware": 3480.9
+      },
+      "events": 12
+    },
+    {
+      "scenario": "cascade",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "database-service",
+          "api-service",
+          "auth-service",
+          "cache-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "database-service",
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 260.1,
+        "trace_aware": 260.1,
+        "original": 312.4
+      },
+      "events": 45
+    },
+    {
+      "scenario": "pool_exhaustion",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 314.1
+      },
+      "events": 36
+    },
+    {
+      "scenario": "simultaneous",
+      "roots": [
+        "cache-service",
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "payment-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 314.3
+      },
+      "events": 64
+    },
+    {
+      "scenario": "auth_latency",
+      "roots": [
+        "auth-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "auth-service"
+        ],
+        "original": [
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "auth-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 886.2
+      },
+      "events": 11
+    },
+    {
+      "scenario": "notification_delay",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "notification-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 887.4
+      },
+      "events": 11
+    },
+    {
+      "scenario": "healthy",
+      "roots": [],
+      "rankings": {
+        "errors": [],
+        "latency": [],
+        "original": [
+          "payment-service"
+        ],
+        "trace_aware": []
+      },
+      "first_correct_ms": {},
+      "events": 39
+    },
+    {
+      "scenario": "payment_failure",
+      "roots": [
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "payment-service",
+          "api-service"
+        ],
+        "latency": [],
+        "original": [
+          "payment-service",
+          "api-service"
+        ],
+        "trace_aware": [
+          "payment-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 261.6,
+        "original": 261.6,
+        "trace_aware": 261.6
+      },
+      "events": 26
+    },
+    {
+      "scenario": "cascade",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "database-service",
+          "api-service",
+          "auth-service",
+          "cache-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 312.2,
+        "trace_aware": 312.2
+      },
+      "events": 45
+    },
+    {
+      "scenario": "auth_latency",
+      "roots": [
+        "auth-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "auth-service"
+        ],
+        "original": [
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "auth-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 883.7
+      },
+      "events": 11
+    },
+    {
+      "scenario": "notification_delay",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "notification-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 889.6
+      },
+      "events": 11
+    },
+    {
+      "scenario": "downstream_timeout",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service"
+        ],
+        "latency": [
+          "notification-service",
+          "api-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "latency": 3484.8,
+        "trace_aware": 3484.8
+      },
+      "events": 12
+    },
+    {
+      "scenario": "healthy",
+      "roots": [],
+      "rankings": {
+        "errors": [],
+        "latency": [],
+        "original": [],
+        "trace_aware": []
+      },
+      "first_correct_ms": {},
+      "events": 39
+    },
+    {
+      "scenario": "cache_outage",
+      "roots": [
+        "cache-service"
+      ],
+      "rankings": {
+        "errors": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 313.1,
+        "original": 313.1,
+        "trace_aware": 313.1
+      },
+      "events": 38
+    },
+    {
+      "scenario": "pool_exhaustion",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 263.4
+      },
+      "events": 36
+    },
+    {
+      "scenario": "payment_failure",
+      "roots": [
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "payment-service",
+          "api-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "payment-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 265.3,
+        "trace_aware": 265.3
+      },
+      "events": 26
+    },
+    {
+      "scenario": "simultaneous",
+      "roots": [
+        "cache-service",
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "payment-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 316.5
+      },
+      "events": 64
+    },
+    {
+      "scenario": "auth_latency",
+      "roots": [
+        "auth-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "auth-service"
+        ],
+        "original": [
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "auth-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 887.6
+      },
+      "events": 11
+    },
+    {
+      "scenario": "notification_delay",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "notification-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 888.8
+      },
+      "events": 11
+    },
+    {
+      "scenario": "cascade",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "database-service",
+          "api-service",
+          "auth-service",
+          "cache-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 315.2,
+        "trace_aware": 315.2
+      },
+      "events": 45
+    },
+    {
+      "scenario": "simultaneous",
+      "roots": [
+        "cache-service",
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "payment-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 314.1
+      },
+      "events": 64
+    },
+    {
+      "scenario": "downstream_timeout",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service"
+        ],
+        "latency": [
+          "notification-service",
+          "api-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "latency": 3510.3,
+        "trace_aware": 3510.3
+      },
+      "events": 12
+    },
+    {
+      "scenario": "payment_failure",
+      "roots": [
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "payment-service",
+          "api-service"
+        ],
+        "latency": [],
+        "original": [
+          "payment-service",
+          "api-service"
+        ],
+        "trace_aware": [
+          "payment-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 261.1,
+        "original": 261.1,
+        "trace_aware": 261.1
+      },
+      "events": 26
+    },
+    {
+      "scenario": "pool_exhaustion",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "payment-service",
+          "database-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 260.7
+      },
+      "events": 36
+    },
+    {
+      "scenario": "healthy",
+      "roots": [],
+      "rankings": {
+        "errors": [],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "trace_aware": []
+      },
+      "first_correct_ms": {},
+      "events": 39
+    },
+    {
+      "scenario": "cache_outage",
+      "roots": [
+        "cache-service"
+      ],
+      "rankings": {
+        "errors": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "cache-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 262.8,
+        "trace_aware": 262.8
+      },
+      "events": 38
+    },
+    {
+      "scenario": "simultaneous",
+      "roots": [
+        "cache-service",
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "payment-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 315.7
+      },
+      "events": 64
+    },
+    {
+      "scenario": "cascade",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "database-service",
+          "api-service",
+          "auth-service",
+          "cache-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service",
+          "auth-service",
+          "cache-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "auth-service",
+          "cache-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 316.8,
+        "trace_aware": 316.8
+      },
+      "events": 45
+    },
+    {
+      "scenario": "notification_delay",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "notification-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 892.4
+      },
+      "events": 11
+    },
+    {
+      "scenario": "auth_latency",
+      "roots": [
+        "auth-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "auth-service"
+        ],
+        "original": [
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "auth-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 884.0
+      },
+      "events": 11
+    },
+    {
+      "scenario": "cache_outage",
+      "roots": [
+        "cache-service"
+      ],
+      "rankings": {
+        "errors": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 315.1,
+        "original": 315.1,
+        "trace_aware": 315.1
+      },
+      "events": 38
+    },
+    {
+      "scenario": "payment_failure",
+      "roots": [
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "payment-service",
+          "api-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "payment-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 262.4,
+        "trace_aware": 262.4
+      },
+      "events": 26
+    },
+    {
+      "scenario": "downstream_timeout",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service"
+        ],
+        "latency": [
+          "notification-service",
+          "api-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "latency": 3500.4,
+        "trace_aware": 3500.4
+      },
+      "events": 12
+    },
+    {
+      "scenario": "healthy",
+      "roots": [],
+      "rankings": {
+        "errors": [],
+        "latency": [],
+        "original": [],
+        "trace_aware": []
+      },
+      "first_correct_ms": {},
+      "events": 39
+    },
+    {
+      "scenario": "pool_exhaustion",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 261.1
+      },
+      "events": 36
+    },
+    {
+      "scenario": "pool_exhaustion",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "payment-service",
+          "database-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 314.7
+      },
+      "events": 36
+    },
+    {
+      "scenario": "auth_latency",
+      "roots": [
+        "auth-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "auth-service"
+        ],
+        "original": [
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "auth-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 893.7
+      },
+      "events": 11
+    },
+    {
+      "scenario": "payment_failure",
+      "roots": [
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "payment-service",
+          "api-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "payment-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 262.7,
+        "trace_aware": 262.7
+      },
+      "events": 26
+    },
+    {
+      "scenario": "cascade",
+      "roots": [
+        "database-service"
+      ],
+      "rankings": {
+        "errors": [
+          "database-service",
+          "api-service",
+          "auth-service",
+          "cache-service",
+          "payment-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "database-service",
+          "payment-service"
+        ],
+        "trace_aware": [
+          "database-service",
+          "api-service",
+          "payment-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 314.2,
+        "trace_aware": 314.2
+      },
+      "events": 45
+    },
+    {
+      "scenario": "simultaneous",
+      "roots": [
+        "cache-service",
+        "payment-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "api-service",
+          "cache-service",
+          "payment-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "payment-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "trace_aware": 317.3
+      },
+      "events": 64
+    },
+    {
+      "scenario": "downstream_timeout",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [
+          "api-service"
+        ],
+        "latency": [
+          "notification-service",
+          "api-service"
+        ],
+        "original": [
+          "api-service",
+          "notification-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "latency": 3492.9,
+        "trace_aware": 3492.9
+      },
+      "events": 12
+    },
+    {
+      "scenario": "healthy",
+      "roots": [],
+      "rankings": {
+        "errors": [],
+        "latency": [],
+        "original": [],
+        "trace_aware": []
+      },
+      "first_correct_ms": {},
+      "events": 39
+    },
+    {
+      "scenario": "notification_delay",
+      "roots": [
+        "notification-service"
+      ],
+      "rankings": {
+        "errors": [],
+        "latency": [
+          "api-service",
+          "notification-service"
+        ],
+        "original": [
+          "notification-service",
+          "api-service"
+        ],
+        "trace_aware": [
+          "notification-service",
+          "api-service"
+        ]
+      },
+      "first_correct_ms": {
+        "original": 887.7,
+        "trace_aware": 887.7
+      },
+      "events": 11
+    },
+    {
+      "scenario": "cache_outage",
+      "roots": [
+        "cache-service"
+      ],
+      "rankings": {
+        "errors": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "latency": [],
+        "original": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ],
+        "trace_aware": [
+          "cache-service",
+          "api-service",
+          "auth-service"
+        ]
+      },
+      "first_correct_ms": {
+        "errors": 314.5,
+        "original": 314.5,
+        "trace_aware": 314.5
+      },
+      "events": 38
+    }
+  ]
+}

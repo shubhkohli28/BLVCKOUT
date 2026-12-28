@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from fastapi import Request
 
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.contracts import CacheWritePayload
 from services.common.app.contracts import DataResponse
 from services.common.app.contracts import TogglePayload
@@ -129,3 +130,6 @@ async def internal_clear_cache() -> dict[str, str | int]:
     cleared_entries = len(CACHE)
     CACHE.clear()
     return {"status": "cleared", "cleared_entries": cleared_entries}
+
+
+instrument(app, SERVICE_NAME)

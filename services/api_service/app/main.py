@@ -15,6 +15,7 @@ from fastapi.responses import PlainTextResponse
 
 from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.contracts import DataResponse
 from services.common.app.contracts import ExternalIngestPayload
 from services.common.app.contracts import IngestResponse
@@ -239,6 +240,7 @@ def _trace_view_payload(trace_id: str, events: list[dict]) -> dict:
         "trace_id": trace_id,
         "path": path,
         "timestamps": timestamps,
+        "otel_trace_id": next((e["otel_trace_id"] for e in ordered_events if e.get("otel_trace_id")), None),
     }
 
 
@@ -365,6 +367,27 @@ async def _clear_fault_after_delay(service: str, failure_type: str, duration: in
 @app.get("/", response_class=FileResponse)
 async def root() -> FileResponse:
     return FileResponse(INDEX_HTML_PATH)
+
+
+@app.get("/service-map", response_class=FileResponse)
+async def service_map():
+    return FileResponse(PROJECT_ROOT / "service-map.html")
+
+
+@app.get("/dependencies")
+async def dependencies():
+    """Aggregate observed parent/child calls from the local Jaeger query service."""
+    url = get_env("JAEGER_QUERY_URL", "http://127.0.0.1:16686")
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+            response = await client.get(
+                url + "/api/dependencies",
+                params={"endTs": int(datetime.now().timestamp() * 1000), "lookback": 900000},
+            )
+            response.raise_for_status()
+            return {"edges": response.json().get("data") or []}
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(503, "Jaeger query service unavailable") from exc
 
 
 @app.get("/dashboard", response_class=FileResponse)
@@ -787,3 +810,6 @@ async def proxy_inject(request: Request) -> JSONResponse:
             "service_fault": service_fault_response,
         },
     )
+
+
+instrument(app, SERVICE_NAME)

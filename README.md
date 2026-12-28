@@ -2,6 +2,16 @@
 
 BLVCKOUT is a local observability lab for tracing requests, injecting controlled failures, and ranking likely root causes. Ten FastAPI services generate, process, and expose signals through Redis Streams. The demo follows one request, simulates a failed payment, and verifies recovery.
 
+## Which service failed first?
+
+In a controlled local run, the trace-aware ranker put an injected cause first in **40 of 40 fault trials**, compared with **7 of 40** for the prior scoring rule on the same events. Both placed an injected cause in the top three in all 40 trials. The new ranker returned no candidates in five healthy controls. Mean time to a correct first choice was 841 ms.
+
+These are repeated tests of eight simulated failure patterns with known request IDs. [Methods, limitations and reproduction steps](docs/evaluation.md) · [Per-trial rankings and timing](docs/trials.json)
+
+![Live Jaeger dependency map showing observed application calls](docs/service-map.png)
+
+Run the demo below, then open the [service map](http://127.0.0.1:8000/service-map) or [Jaeger](http://127.0.0.1:16686). The map refreshes every 15 seconds and summarizes the last 15 minutes. Application edges use Jaeger's observed parent-child spans. The adjacent table includes monitoring calls. Jaeger stores traces in memory.
+
 ![Terminal replay of the trace, simulated payment incident, and recovery](docs/demo.gif)
 
 This replay was recorded against the ten services and Redis running on loopback.
@@ -108,7 +118,9 @@ Each runtime service:
 
 ## Observability Compatibility
 
-The system can integrate with Prometheus, Loki, and Jaeger via these endpoints on the API service:
+Compose instruments FastAPI and HTTPX with OpenTelemetry and exports spans over OTLP/HTTP. Trace context follows W3C traceparent headers. The existing X-Trace-ID is preserved, and X-OTel-Trace-ID identifies the trace in Jaeger. Correlated log and metric events carry otel_trace_id and span_id. Prometheus labels stay low-cardinality. Outside Compose, set OTEL_EXPORTER_OTLP_TRACES_ENDPOINT to opt into export. Use JAEGER_QUERY_URL on the API to select the query server.
+
+The API also retains its compatibility endpoints:
 
 - `/export/prometheus`
 - `/export/loki`

@@ -655,6 +655,7 @@
             <div>
               <p class="text-xs uppercase tracking-[0.28em] text-slate-400">Trace View</p>
               <h2 class="mt-1 text-lg font-semibold text-white">Request Journey</h2>
+              <a class="text-sm text-amber-300 hover:underline" href="/service-map">Explore service dependencies →</a>
             </div>
             <button
               type="button"
@@ -2164,6 +2165,15 @@
         status.className = "mt-4 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-sm text-emerald-200";
         status.textContent = `Trace ${payload.trace_id} crossed ${path.length} service${path.length === 1 ? "" : "s"}.`;
 
+        if (/^[a-f0-9]{32}$/.test(payload.otel_trace_id) && ["localhost", "127.0.0.1"].includes(location.hostname)) {
+          const link = document.createElement("a");
+          link.href = `http://${location.hostname}:16686/trace/${payload.otel_trace_id}`;
+          link.textContent = " Open in Jaeger ↗";
+          link.className = "text-amber-300 hover:underline";
+          link.target = "_blank";
+          link.rel = "noopener";
+          status.append(link);
+        }
         container.innerHTML = path
           .map((service, index) => {
             const timestamp = timestamps[index] || "--";

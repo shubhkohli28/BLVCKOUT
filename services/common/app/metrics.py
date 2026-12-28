@@ -5,6 +5,7 @@ from typing import Any
 
 from services.common.app.logging_utils import utc_timestamp_ms
 from services.common.app.streaming import get_stream_publisher
+from services.common.app.tracing import trace_fields
 
 
 class MetricsRegistry:
@@ -58,6 +59,7 @@ class MetricsRegistry:
         publisher = get_stream_publisher()
         publisher.publish_metric(
             {
+                **trace_fields(),
                 **snapshot,
                 "event_type": "METRIC_SNAPSHOT",
                 "metric_name": "request_summary",
@@ -67,6 +69,7 @@ class MetricsRegistry:
         )
         publisher.publish_metric(
             {
+                **trace_fields(),
                 "timestamp": snapshot["timestamp"],
                 "service": self.service_name,
                 "trace_id": trace_id,
@@ -81,6 +84,7 @@ class MetricsRegistry:
         )
         publisher.publish_metric(
             {
+                **trace_fields(),
                 "timestamp": snapshot["timestamp"],
                 "service": self.service_name,
                 "trace_id": trace_id,

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from fastapi import Request
 
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.contracts import TogglePayload
 from services.common.app.faults import FaultState
 from services.common.app.faults import ensure_upstream_success
@@ -98,3 +99,6 @@ async def purchase_payment(key: str, request: Request) -> dict[str, str | bool]:
         status_code=200,
     )
     return {"service": SERVICE_NAME, "key": key, "payment_processed": True, "transaction_state": "persisted"}
+
+
+instrument(app, SERVICE_NAME)

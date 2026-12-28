@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Service dependencies · BLVCKOUT</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080e1b;color:#eff5ff;font:15px system-ui,sans-serif}
+main{width:min(1140px,94%);margin:auto;padding-bottom:40px}nav,header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{height:72px;border-bottom:1px solid #263448}nav strong{letter-spacing:4px}a,button{color:#ffcb69;text-decoration:none}
+small,.label{font:12px ui-monospace,monospace;letter-spacing:1.4px;color:#94a9c6}header{margin:34px 0 22px;flex-wrap:wrap}
+h1{font-size:clamp(26px,4vw,38px);margin:6px 0;letter-spacing:-1px}p{color:#aebed3;margin:0;line-height:1.6}
+button{border:1px solid #425069;border-radius:9px;padding:10px 15px;background:#142034;cursor:pointer}
+button:hover,a:hover{color:white}section{display:grid;grid-template-columns:1.6fr 1fr;gap:18px}
+article{background:#101a2b;border:1px solid #26364e;border-radius:20px;padding:20px;min-width:0}
+.map{background:radial-gradient(#243148 1px,transparent 1px) center/20px 20px,#0e1828}
+svg{display:block;width:100%;margin:10px auto}svg text{font:600 18px system-ui;fill:#eff5ff;text-anchor:middle}
+svg .count{font:15px ui-monospace,monospace;fill:#ffd181;paint-order:stroke;stroke:#0e1828;stroke-width:8;stroke-linejoin:round}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}td,th{border-bottom:1px solid #26364e;padding:12px 0;text-align:left;overflow-wrap:anywhere}
+th{color:#aebed3;font-size:12px}td:last-child,th:last-child{text-align:right;padding-left:10px}td:last-child{color:#ffd181;font-variant-numeric:tabular-nums}
+#status{font-size:13px;margin-top:18px}#status[data-error=true]{color:#ffaba1}
+@media(max-width:850px){section{grid-template-columns:1fr}article{padding:14px}}
+@media(max-width:500px){nav strong{letter-spacing:2px}article.map{padding:8px}.label{font-size:11px}}
+</style>
+<main>
+<nav><strong>BLVCKOUT</strong><a href="/dashboard">← Dashboard</a></nav>
+<header><div><small>TRACING / LAST 15 MINUTES</small><h1>Service dependencies</h1>
+<p>Arrows point from caller to dependency. Counts come from Jaeger spans.</p></div>
+<button id="refresh">Refresh</button></header>
+<section>
+<article class="map"><div class="row"><span class="label">APPLICATION PATHS</span><small id="total"></small></div>
+<svg viewBox="0 0 600 435" role="img" aria-label="Application service map with observed call counts">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#ffcb69"/></marker></defs>
+<g id="links"></g><g id="nodes"></g>
+</svg><p>Gold lines show observed calls. A missing line can also mean missing telemetry.</p>
+</article>
+<article><div class="row"><span class="label">ALL OBSERVED CALLS</span><small id="pairs"></small></div>
+<table><thead><tr><th>Caller → dependency</th><th>Calls</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="status" role="status">Loading dependencies…</p></article>
+</section>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const names = {api:"API",auth:"Auth",payment:"Payment",notification:"Notification",cache:"Cache",database:"Database"};
+const positions = {api:[300,55],auth:[128,192],payment:[300,192],notification:[480,192],cache:[128,360],database:[405,360]};
+const routes = [
+ ["api","auth","M260 84 L128 161",185,114],["api","payment","M300 84 V161",318,130],
+ ["api","notification","M340 84 L480 161",413,114],["auth","cache","M128 221 V329",148,278],
+ ["api","cache","M226 55 H23 V360 H52",24,260],["cache","database","M201 360 H329",265,347],
+ ["payment","database","M300 221 L405 329",368,264]
+];
+function svg(parent,tag,attrs,label=""){
+ const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+ for(const [key,value] of Object.entries(attrs)) el.setAttribute(key,value);
+ el.textContent=label;get(parent).append(el);
+}
+function draw(edges){
+ for(const id of ["links","nodes","rows"])get(id).replaceChildren();
+ const calls=new Map(),active=new Set();let total=0;
+ for(const edge of edges.sort((a,b)=>b.callCount-a.callCount)){
+  const from=edge.parent.replace(/-service$/,""),to=edge.child.replace(/-service$/,"");
+  const count=Number(edge.callCount);calls.set(from+":"+to,count);active.add(from);active.add(to);total+=count;
+  const tr=get("rows").insertRow();tr.insertCell().textContent=from+" → "+to;tr.insertCell().textContent=count.toLocaleString();
+ }
+ for(const [a,b,d,x,y] of routes){
+  const n=calls.get(a+":"+b);if(!n)continue;
+  svg("links","path",{d,stroke:"#ffcb69","stroke-width":2,fill:"none","marker-end":"url(#arrow)"});
+  svg("links","text",{x,y,class:"count"},n.toLocaleString());
+ }
+ for(const [id,[x,y]] of Object.entries(positions)){
+  svg("nodes","rect",{x:x-72,y:y-28,width:144,height:56,rx:13,fill:"#19283e",stroke:active.has(id)?"#7dd3fc":"#40516a"});
+  svg("nodes","text",{x,y:y+6},names[id]);
+ }
+ get("total").textContent=total.toLocaleString()+" calls";get("pairs").textContent=edges.length+" pairs";
+}
+async function refresh(){
+ const button=get("refresh");if(button.disabled)return;button.disabled=true;
+ try{
+  const response=await fetch("/dependencies",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+  if(!response.ok)throw Error();
+  const {edges}=await response.json();draw(edges);
+  get("status").dataset.error=false;
+  get("status").textContent=edges.length?"Updated "+new Date().toLocaleTimeString()+" · Refreshes every 15 seconds":"No calls observed. Run the demo to populate the map.";
+ }catch{
+  get("status").dataset.error=true;get("status").textContent="Jaeger is unavailable. Any displayed counts are stale.";
+ }finally{button.disabled=false}
+}
+draw([]);get("refresh").onclick=refresh;refresh();setInterval(refresh,15000);
+</script>
+</html>
