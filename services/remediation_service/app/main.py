@@ -10,6 +10,7 @@ from fastapi.responses import PlainTextResponse
 
 from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.logging_utils import utc_timestamp_ms
 from services.common.app.metrics import render_prometheus_metrics
 from services.common.app.plain_logging import get_plain_logger
@@ -275,3 +276,6 @@ async def export_prometheus() -> PlainTextResponse:
         ],
     )
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
+instrument(app, SERVICE_NAME)

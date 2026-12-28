@@ -5,13 +5,29 @@ permissions:
 jobs:
   demo:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      REMEDIATION_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: docker compose config --quiet
+      - run: python -m unittest discover -s tests -v
       - run: python scripts/demo.py
+      - run: python scripts/verify_tracing.py
+      - name: Exercise eight incident types and healthy traffic
+        run: |
+          python scripts/evaluate.py --rounds 1 --output /tmp/trials.json
+          python - <<'PYTHON'
+          import json
+          with open('/tmp/trials.json') as stream:
+              result = json.load(stream)['summary']['trace_aware']
+          assert result['incidents'] == 8
+          assert result['top1'] >= 6 and result['all_roots_top3'] >= 7, result
+          assert result['false_alarms'] == 0, result
+          PYTHON
       - if: failure()
         run: docker compose logs --tail 80
       - if: always()

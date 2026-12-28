@@ -1,3 +1,4 @@
+import asyncio
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -12,6 +13,7 @@ from services.common.app.contracts import FaultMemoryLeakPayload
 from services.common.app.contracts import MetricsSnapshot
 from services.common.app.contracts import ServiceHealth
 from services.common.app.faults import FaultState
+from services.common.app.tracing import trace_fields
 from services.common.app.logging_utils import configure_logger
 from services.common.app.logging_utils import EventType
 from services.common.app.logging_utils import log_event
@@ -22,6 +24,8 @@ TRACE_ID_HEADER = "x-trace-id"
 QUIET_PATHS = {
     "/",
     "/dashboard",
+    "/service-map",
+    "/dependencies",
     "/health",
     "/metrics",
     "/rca/latest",
@@ -41,13 +45,15 @@ def attach_common_routes(app: FastAPI, service_name: str, faults: FaultState, me
 
     @app.middleware("http")
     async def instrumentation(request: Request, call_next):
-        trace_id = request.headers.get(TRACE_ID_HEADER, uuid.uuid4().hex)
+        context = trace_fields()
+        trace_id = request.headers.get(TRACE_ID_HEADER) or context.get("otel_trace_id") or uuid.uuid4().hex
         request.state.trace_id = trace_id
         start = time.perf_counter()
         success = False
         response = None
         quiet_request = service_name == "api-service" and request.method == "GET" and request.url.path in QUIET_PATHS
-        faults.apply_latency()
+        if faults.extra_latency_ms and not request.url.path.startswith("/faults"):
+            await asyncio.sleep(faults.extra_latency_ms / 1000)
         faults.tick_memory_leak()
         if not quiet_request:
             log_event(
@@ -63,6 +69,8 @@ def attach_common_routes(app: FastAPI, service_name: str, faults: FaultState, me
             response = await call_next(request)
             success = response.status_code < 400
             response.headers[TRACE_ID_HEADER] = trace_id
+            if context:
+                response.headers["X-OTel-Trace-ID"] = context["otel_trace_id"]
             return response
         except Exception as exc:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)

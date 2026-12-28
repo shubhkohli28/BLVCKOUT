@@ -16,6 +16,7 @@ from fastapi.responses import PlainTextResponse
 
 from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.logging_utils import utc_timestamp_ms
 from services.common.app.metrics import render_prometheus_metrics
 from services.common.app.plain_logging import get_plain_logger
@@ -36,7 +37,7 @@ LATENCY_TREND_THRESHOLD_MS = float(get_env("LATENCY_TREND_THRESHOLD_MS", "80"))
 
 SERVICE_DEPENDENCY_GRAPH: dict[str, list[str]] = {
     "api-service": ["auth-service", "cache-service", "payment-service", "notification-service"],
-    "auth-service": [],
+    "auth-service": ["cache-service"],
     "cache-service": ["database-service"],
     "database-service": [],
     "payment-service": ["database-service"],
@@ -246,6 +247,9 @@ class EventProcessor:
             "timestamp": event.get("timestamp", utc_timestamp_ms()),
             "service": event["service"],
             "trace_id": event.get("trace_id"),
+            "otel_trace_id": event.get("otel_trace_id"),
+            "span_id": event.get("span_id"),
+            "status_code": event.get("status_code"),
             "event_type": event.get("event_type", "UNKNOWN"),
             "metric_name": event.get("metric_name"),
             "metric_value": event.get("metric_value"),
@@ -644,3 +648,6 @@ async def export_prometheus() -> PlainTextResponse:
         ],
     )
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
+instrument(app, SERVICE_NAME)

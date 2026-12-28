@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
+from services.rca_service.app.ranking import DEPENDENCIES, compare, trace_rank
 from fastapi.responses import PlainTextResponse
 
 from services.common.app.broker import get_stream_backend
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.logging_utils import utc_timestamp_ms
 from services.common.app.metrics import render_prometheus_metrics
 from services.common.app.plain_logging import get_plain_logger
@@ -32,22 +34,12 @@ INCIDENT_HISTORY_LIMIT = int(get_env("INCIDENT_HISTORY_LIMIT", "100"))
 INCIDENT_INDEX_KEY = "incidents:list"
 CONFIDENCE_THRESHOLD = float(get_env("CONFIDENCE_THRESHOLD", "0.6"))
 
-DEPENDENCY_GRAPH: dict[str, list[str]] = {
-    "api-service": ["auth-service", "cache-service", "payment-service", "notification-service"],
-    "auth-service": [],
-    "cache-service": ["database-service"],
-    "database-service": [],
-    "payment-service": ["database-service"],
-    "notification-service": [],
-}
-
-DEPENDENTS_GRAPH: dict[str, list[str]] = {
-    "notification-service": ["api-service"],
-    "payment-service": ["api-service"],
-    "database-service": ["cache-service", "payment-service"],
-    "cache-service": ["api-service"],
-    "auth-service": ["api-service"],
-    "api-service": [],
+LATENCY_THRESHOLD_MS = float(get_env("LATENCY_THRESHOLD_MS", "500"))
+REMEDIATION_ENABLED = get_env("REMEDIATION_ENABLED", "true").lower() == "true"
+DEPENDENCY_GRAPH = DEPENDENCIES
+DEPENDENTS_GRAPH = {
+    name: [parent for parent, children in DEPENDENCIES.items() if name in children]
+    for name in DEPENDENCIES
 }
 
 SEVERITY_RANK = {
@@ -311,7 +303,8 @@ class RcaEngine:
             return
 
         hypotheses = self._build_hypotheses(events, health, degraded_or_failed)
-        if not hypotheses:
+        ordered = trace_rank(hypotheses, events, LATENCY_THRESHOLD_MS)
+        if not ordered:
             with self._lock:
                 self._active_incident_ids = set()
             result = {
@@ -340,9 +333,8 @@ class RcaEngine:
                 self._history.append(result)
             return
 
-        ordered = sorted(hypotheses, key=lambda item: item.score, reverse=True)
         evaluated_at = utc_timestamp_ms()
-        self._sync_incident_timings(hypotheses, evaluated_at)
+        self._sync_incident_timings(ordered, evaluated_at)
         primary = ordered[0]
         independent_failures = primary.independent_failures
         secondary_root_causes = self._secondary_roots(primary, ordered[1:])
@@ -393,6 +385,8 @@ class RcaEngine:
         result = {
             "incident_id": incident_id,
             "primary_root_cause": [primary.service],
+            "ranked_candidates": [h.service for h in ordered],
+            "ranking_method": "trace_aware",
             "secondary_root_causes": secondary_root_causes,
             "independent_failures": independent_failures,
             "ml_summary": {
@@ -437,7 +431,7 @@ class RcaEngine:
             "window_seconds": WINDOW_SECONDS,
             "propagation_delay_seconds": PROPAGATION_DELAY_SECONDS,
         }
-        remediation_triggered = self._trigger_remediation_if_needed(result)
+        remediation_triggered = self._trigger_remediation_if_needed(result) if REMEDIATION_ENABLED else None
         result["timings"]["remediation_triggered_at"] = remediation_triggered
         result["timings"]["total_pipeline_time_ms"] = self._duration_ms(
             result["timings"].get("event_ingestion_timestamp"),
@@ -593,6 +587,8 @@ class RcaEngine:
         queue: deque[str] = deque(DEPENDENTS_GRAPH.get(service, []))
         while queue:
             current = queue.popleft()
+            if current in order:
+                continue
             order.append(current)
             for child in DEPENDENTS_GRAPH.get(current, []):
                 queue.append(child)
@@ -737,7 +733,7 @@ class RcaEngine:
         if not self._history:
             return 0.0
         matches = 0
-        for item in self._history:
+        for item in tuple(self._history):
             roots = item.get("primary_root_cause", [])
             if isinstance(roots, list) and service in roots:
                 matches += 1
@@ -1495,6 +1491,31 @@ async def health() -> dict[str, str]:
     return {"service": SERVICE_NAME, "status": "ok"}
 
 
+@app.get("/rca/compare")
+async def comparison(trace_id: list[str] = Query(...)):
+    """Read-only scoring on a bounded subset of the same live normalized window."""
+    if not 1 <= len(trace_id) <= 16:
+        raise HTTPException(400, "Supply 1 to 16 trace IDs")
+    ids = set(trace_id)
+    with engine._lock:
+        events = [e for e in engine._events if e.get("trace_id") in ids]
+    health = {}
+    for event in events:
+        state = health.setdefault(event["service"], {"status": "OK", "recent_error_count": 0})
+        state["recent_error_count"] += int(event.get("event_type") == "ERROR")
+        if SEVERITY_RANK[event["status"]] > SEVERITY_RANK[state["status"]]:
+            state["status"] = event["status"]
+    degraded = {name: state for name, state in health.items() if state["status"] != "OK"}
+    hypotheses = engine._build_hypotheses(events, health, degraded)
+    return {
+        "rankings": compare(hypotheses, events, LATENCY_THRESHOLD_MS),
+        "completed": sorted({e["trace_id"] for e in events
+                             if e["service"] == "api-service" and e.get("event_type") == "RESPONSE_SENT"}),
+        "events": len(events),
+        "remediation": REMEDIATION_ENABLED,
+    }
+
+
 @app.get("/rca/latest")
 async def latest_rca() -> dict[str, Any]:
     return engine.latest()
@@ -1697,3 +1718,6 @@ async def export_prometheus() -> PlainTextResponse:
         ],
     )
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
+instrument(app, SERVICE_NAME)

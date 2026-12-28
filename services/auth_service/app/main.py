@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from fastapi import Request
 
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.contracts import DataResponse
 from services.common.app.contracts import TogglePayload
 from services.common.app.faults import FaultState
@@ -118,3 +119,6 @@ async def authorize_and_fetch(key: str, request: Request) -> DataResponse:
         served_by=SERVICE_NAME,
         cache_hit=payload.get("cache_hit"),
     )
+
+
+instrument(app, SERVICE_NAME)

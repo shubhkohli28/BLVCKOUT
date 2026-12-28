@@ -1,11 +1,12 @@
 import threading
-import time
+import asyncio
 
 from fastapi import FastAPI
 from fastapi import HTTPException
 from fastapi import Request
 
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.contracts import FaultLatencyPayload
 from services.common.app.contracts import TogglePayload
 from services.common.app.faults import FaultState
@@ -59,7 +60,7 @@ async def send_notification(key: str, request: Request) -> dict[str, str | int]:
     trace_id = request.state.trace_id
     delay_ms = _current_delay_ms()
     if delay_ms > 0:
-        time.sleep(delay_ms / 1000.0)
+        await asyncio.sleep(delay_ms / 1000.0)
     if _drop_notifications_state():
         log_event(
             logger,
@@ -85,3 +86,6 @@ async def send_notification(key: str, request: Request) -> dict[str, str | int]:
         latency=float(delay_ms),
     )
     return {"service": SERVICE_NAME, "key": key, "notification_delay_ms": delay_ms, "delivered": True}
+
+
+instrument(app, SERVICE_NAME)

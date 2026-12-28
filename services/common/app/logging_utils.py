@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import Any
 
 from services.common.app.streaming import get_stream_publisher
+from services.common.app.tracing import trace_fields
 
 
 class EventType(StrEnum):
@@ -24,6 +25,7 @@ def utc_timestamp_ms() -> str:
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
+            **trace_fields(),
             "timestamp": utc_timestamp_ms(),
             "service": getattr(record, "service", "unknown"),
             "trace_id": getattr(record, "trace_id", None),
@@ -71,6 +73,7 @@ def log_event(
     level: int = logging.INFO,
 ) -> None:
     payload = {
+        **trace_fields(),
         "timestamp": utc_timestamp_ms(),
         "service": service,
         "trace_id": trace_id,

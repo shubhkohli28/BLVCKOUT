@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from services.common.app.config import get_env
+from services.common.app.tracing import instrument
 from services.common.app.logging_utils import utc_timestamp_ms
 from services.common.app.plain_logging import get_plain_logger
 from services.common.app.streaming import get_stream_publisher
@@ -258,3 +259,6 @@ async def inject_failure(request: InjectRequest) -> dict[str, Any]:
 async def clear_failure(service: str) -> dict[str, Any]:
     cleared = generator.clear_failure(service)
     return {"status": "cleared" if cleared else "not_found", "service": service}
+
+
+instrument(app, SERVICE_NAME)
